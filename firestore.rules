@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function clinicPath(clinicId) {
+      return /databases/$(database)/documents/clinics/$(clinicId);
+    }
+    function isClinicOwner(clinicId) {
+      return signedIn() && get(clinicPath(clinicId)).data.ownerUid == request.auth.uid;
+    }
+    function isClinicStaff(clinicId) {
+      return signedIn() && (
+        isClinicOwner(clinicId) ||
+        exists(/databases/$(database)/documents/clinics/$(clinicId)/staff/$(request.auth.uid))
+      );
+    }
+    function visitPath(clinicId, sessionId, token) {
+      return /databases/$(database)/documents/clinics/$(clinicId)/visits/$(sessionId + '_' + string(token));
+    }
+    function counterPath(clinicId, sessionId) {
+      return /databases/$(database)/documents/clinics/$(clinicId)/queueCounters/$(sessionId);
+    }
+    function activePath(clinicId, sessionId, uid) {
+      return /databases/$(database)/documents/clinics/$(clinicId)/activePatients/$(sessionId + '_' + uid);
+    }
+    function userVisitPath(uid, clinicId, sessionId, token) {
+      return /databases/$(database)/documents/users/$(uid)/visits/$(clinicId + '_' + sessionId + '_' + string(token));
+    }
+    function tokenVisitIsValid(clinicId, sessionId, token) {
+      let entry = getAfter(visitPath(clinicId, sessionId, token)).data;
+      return entry.token == token && entry.sessionId == sessionId && (
+        (existsAfter(activePath(clinicId, sessionId, request.auth.uid)) &&
+         getAfter(activePath(clinicId, sessionId, request.auth.uid)).data.token == token) ||
+        isClinicStaff(clinicId)
+      );
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.uid == uid &&
+        request.resource.data.accountType in ['patient', 'staff_pending'];
+      allow update: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.uid == resource.data.uid &&
+        (request.resource.data.accountType == resource.data.accountType ||
+          (request.resource.data.accountType == 'receptionist' &&
+           existsAfter(/databases/$(database)/documents/clinics/$(request.resource.data.clinicId)/staff/$(uid))) ||
+          (request.resource.data.accountType == 'doctor' &&
+           get(/databases/$(database)/documents/clinics/$(request.resource.data.clinicId)).data.ownerUid == uid));
+      allow delete: if signedIn() && request.auth.uid == uid &&
+        resource.data.accountType == 'staff_pending';
+    }
+
+    match /clinics/{clinicId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isClinicStaff(clinicId) &&
+        request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if isClinicOwner(clinicId);
+
+      match /staff/{uid} {
+        allow read: if isClinicStaff(clinicId) || (signedIn() && request.auth.uid == uid);
+        allow create: if signedIn() && request.auth.uid == uid &&
+          request.resource.data.uid == uid &&
+          request.resource.data.role == 'receptionist' &&
+          get(/databases/$(database)/documents/clinicInvites/$(request.resource.data.inviteCode)).data.clinicId == clinicId;
+        allow update, delete: if isClinicOwner(clinicId);
+      }
+
+      match /clinicInvites/{code} {
+        allow read, write: if false;
+      }
+
+      match /queueCounters/{sessionId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && sessionId.matches('^[0-9]{8}$') &&
+          request.resource.data.keys().hasOnly(['sessionId', 'nextToken']) &&
+          request.resource.data.sessionId == sessionId &&
+          request.resource.data.nextToken == 1 &&
+          tokenVisitIsValid(clinicId, sessionId, 1);
+        allow update: if signedIn() &&
+          request.resource.data.keys().hasOnly(['sessionId', 'nextToken']) &&
+          request.resource.data.sessionId == sessionId &&
+          request.resource.data.nextToken == resource.data.nextToken + 1 &&
+          tokenVisitIsValid(clinicId, sessionId, request.resource.data.nextToken);
+        allow delete: if isClinicOwner(clinicId);
+      }
+
+      match /activePatients/{activeId} {
+        allow read: if signedIn() &&
+          (activeId.matches('.*_' + request.auth.uid + '$') || isClinicStaff(clinicId));
+        allow create: if signedIn() &&
+          request.resource.data.sessionId is string &&
+          request.resource.data.sessionId.matches('^[0-9]{8}$') &&
+          activeId == request.resource.data.sessionId + '_' + request.auth.uid &&
+          request.resource.data.keys().hasOnly(['visitId', 'sessionId', 'token']) &&
+          request.resource.data.token is int &&
+          getAfter(visitPath(clinicId, request.resource.data.sessionId, request.resource.data.token)).data.token == request.resource.data.token &&
+          existsAfter(userVisitPath(request.auth.uid, clinicId, request.resource.data.sessionId, request.resource.data.token));
+        allow delete: if signedIn() &&
+          (activeId.matches('.*_' + request.auth.uid + '$') || isClinicStaff(clinicId));
+        allow update: if false;
+      }
+
+      match /visits/{visitId} {
+        allow read: if signedIn();
+        allow create: if signedIn() &&
+          request.resource.data.token is int &&
+          request.resource.data.sessionId is string &&
+          request.resource.data.sessionId.matches('^[0-9]{8}$') &&
+          visitId == request.resource.data.sessionId + '_' + string(request.resource.data.token) &&
+          request.resource.data.status == 'waiting' &&
+          request.resource.data.clinicId == clinicId &&
+          request.resource.data.keys().hasOnly(['token', 'sessionId', 'clinicId', 'status', 'createdAt']) &&
+          getAfter(counterPath(clinicId, request.resource.data.sessionId)).data.nextToken == request.resource.data.token &&
+          (isClinicStaff(clinicId) ||
+           existsAfter(activePath(clinicId, request.resource.data.sessionId, request.auth.uid)));
+        allow update: if isClinicStaff(clinicId) &&
+          request.resource.data.token == resource.data.token &&
+          request.resource.data.sessionId == resource.data.sessionId &&
+          request.resource.data.status in ['waiting', 'called', 'completed', 'skipped'] &&
+          request.resource.data.keys().hasOnly(['token', 'sessionId', 'clinicId', 'status', 'createdAt', 'calledAt', 'completedAt']);
+        allow delete: if isClinicOwner(clinicId);
+      }
+
+      match /privateVisits/{visitId} {
+        allow read: if signedIn() && isClinicStaff(clinicId);
+        allow create: if signedIn() &&
+          request.resource.data.keys().hasOnly(['clinicId', 'sessionId', 'visitId', 'token', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'registeredPatient', 'status', 'createdAt']) &&
+          request.resource.data.clinicId == clinicId &&
+          request.resource.data.visitId == visitId &&
+          (isClinicStaff(clinicId) ||
+            (request.resource.data.patientUid == request.auth.uid &&
+             existsAfter(userVisitPath(request.auth.uid, clinicId, request.resource.data.sessionId, request.resource.data.token))));
+        allow update: if isClinicStaff(clinicId) &&
+          request.resource.data.patientUid == resource.data.patientUid &&
+          request.resource.data.clinicId == resource.data.clinicId &&
+          request.resource.data.visitId == resource.data.visitId &&
+          request.resource.data.sessionId == resource.data.sessionId;
+        allow delete: if isClinicOwner(clinicId);
+      }
+    }
+
+    match /users/{uid}/visits/{visitId} {
+      allow read: if signedIn() &&
+        (request.auth.uid == uid || isClinicStaff(resource.data.clinicId));
+      allow create: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['clinicId', 'sessionId', 'visitId', 'token', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'registeredPatient', 'status', 'createdAt']) &&
+        request.resource.data.patientUid == uid &&
+        existsAfter(visitPath(request.resource.data.clinicId, request.resource.data.sessionId, request.resource.data.token)) &&
+        existsAfter(activePath(request.resource.data.clinicId, request.resource.data.sessionId, uid));
+      allow update: if signedIn() &&
+        (request.auth.uid == uid || isClinicStaff(resource.data.clinicId)) &&
+        request.resource.data.patientUid == resource.data.patientUid &&
+        request.resource.data.clinicId == resource.data.clinicId &&
+        request.resource.data.sessionId == resource.data.sessionId &&
+        request.resource.data.visitId == resource.data.visitId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'calledAt', 'completedAt']);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /clinicInvites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['clinicId', 'ownerUid', 'createdAt']) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        get(clinicPath(request.resource.data.clinicId)).data.ownerUid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /cloudinaryUploadLimits/{uid_day} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,5 +1,46 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'firebase_backend.dart';
 import 'shared.dart';
+
+const Color _primary = Color(0xFF293A9B);
+const Color _secondary = Color(0xFF4856C9);
+const Color _background = Color(0xFFEEF0FF);
+const Color _navy = Color(0xFF172554);
+const Color _muted = Color(0xFF64748B);
+
+String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
+  'email-already-in-use' => 'An account with this email already exists.',
+  'invalid-email' => 'Enter a valid email address.',
+  'invalid-credential' ||
+  'wrong-password' ||
+  'user-not-found' => 'Email or password is incorrect.',
+  'weak-password' => 'Choose a stronger password (at least 6 characters).',
+  'network-request-failed' => 'Check your internet connection and try again.',
+  _ => error.message ?? 'Authentication failed. Please try again.',
+};
+
+class _MobileNumberFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final limited = digits.length > 10 ? digits.substring(0, 10) : digits;
+    final formatted = limited.length > 5
+        ? '${limited.substring(0, 5)} ${limited.substring(5)}'
+        : limited;
+    final selection = formatted.length;
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: selection),
+    );
+  }
+}
 
 class PatientEntry extends StatelessWidget {
   const PatientEntry({super.key});
@@ -12,137 +53,298 @@ class PatientWelcome extends StatelessWidget {
   const PatientWelcome({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.local_hospital,
-                      size: 76, color: Color(0xFF087F8C)),
-                  const SizedBox(height: 18),
-                  Text('Your clinic, made simpler',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall),
+                  Container(
+                    height: 92,
+                    width: 92,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [_primary, _secondary],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _primary.withValues(alpha: 0.20),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.health_and_safety_rounded,
+                      color: Colors.white,
+                      size: 52,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  const Text(
+                    'Swasthnic',
+                    style: TextStyle(
+                      color: _navy,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.7,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Find doctors, book a token and follow your visit.',
+                    'Healthcare, without the waiting.',
                     textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _primary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Find doctors, book tokens and track your clinic queue — all in one place.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: _muted, height: 1.5),
+                  ),
+                  const SizedBox(height: 34),
                   SizedBox(
                     width: double.infinity,
+                    height: 54,
                     child: FilledButton(
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const PatientLoginPage()),
+                          builder: (_) => const PatientLoginPage(),
+                        ),
                       ),
                       child: const Text('Login'),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 54,
                     child: OutlinedButton(
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const PatientSignupPage()),
+                          builder: (_) => const PatientSignupPage(),
+                        ),
                       ),
-                      child: const Text('Sign Up'),
+                      child: const Text('Create patient account'),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   const Text(
-                    'Prototype: login and sign-up details are not securely stored yet.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12),
+                    'Patient app prototype',
+                    style: TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class PatientLoginPage extends StatefulWidget {
   const PatientLoginPage({super.key});
+
   @override
   State<PatientLoginPage> createState() => _PatientLoginPageState();
 }
 
 class _PatientLoginPageState extends State<PatientLoginPage> {
-  final name = TextEditingController();
   final email = TextEditingController();
-  final phone = TextEditingController();
+  final password = TextEditingController();
+  bool obscurePassword = true;
 
   @override
   void dispose() {
-    name.dispose();
     email.dispose();
-    phone.dispose();
+    password.dispose();
     super.dispose();
   }
 
-  void login() {
-    if (name.text.trim().isEmpty ||
-        email.text.trim().isEmpty ||
-        phone.text.trim().isEmpty) {
-      showMessage(context, 'Enter your name, email and mobile number.');
+  Future<void> login() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      showMessage(context, 'Enter your email address and password.');
       return;
     }
-    final store = DemoStore.instance;
-    store.patientName = name.text.trim();
-    store.patientEmail = email.text.trim();
-    store.patientPhone = phone.text.trim();
-    store.notifyChanged();
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const PatientDashboard()),
-      (_) => false,
-    );
+    try {
+      await FirebaseBackend.instance.signIn(
+        email: email.text.trim(),
+        password: password.text,
+      );
+      final profile = await FirebaseBackend.instance.loadUserProfile();
+      if (profile == null || profile['accountType'] != 'patient') {
+        await FirebaseBackend.instance.signOut();
+        showMessage(context, 'This account is not registered as a patient.');
+        return;
+      }
+
+      final store = DemoStore.instance;
+      store.patientName = '${profile['name'] ?? ''}';
+      store.patientEmail = FirebaseBackend.instance.currentUser?.email;
+      store.patientPhone = '${profile['phone'] ?? ''}';
+      await store.loadFirebaseClinics();
+      store.notifyChanged();
+
+      final dashboard = MaterialPageRoute<void>(
+        builder: (_) => const PatientDashboard(),
+      );
+      if (kIsWeb) {
+        Navigator.pushReplacement(context, dashboard);
+      } else {
+        Navigator.pushAndRemoveUntil(context, dashboard, (_) => false);
+      }
+    } on FirebaseAuthException catch (error) {
+      showMessage(context, _authErrorMessage(error));
+    } catch (error) {
+      showMessage(context, 'Could not sign in: $error');
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Patient Login')),
-        body: FormColumn(
-          children: [
-            const PageTitle('Welcome back'),
-            const Text('Enter your registered details to continue.'),
-            const SizedBox(height: 18),
-            LabeledField(controller: name, label: 'Full name'),
-            LabeledField(
-                controller: email,
-                label: 'Email address',
-                type: TextInputType.emailAddress),
-            LabeledField(
-                controller: phone,
-                label: 'Mobile number',
-                type: TextInputType.phone),
-            const SizedBox(height: 8),
-            FilledButton(
-                onPressed: login,
-                child: const Text('Login and continue')),
-            TextButton(
-              onPressed: () => Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const PatientSignupPage()),
-              ),
-              child: const Text('New patient? Sign up'),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    return _AuthScaffold(
+      title: 'Welcome back',
+      subtitle: 'Log in to manage your clinic visits and tokens.',
+      children: [
+        LabeledField(
+          controller: email,
+          label: 'Email address',
+          type: TextInputType.emailAddress,
         ),
-      );
+        TextFormField(
+          controller: password,
+          obscureText: obscurePassword,
+          inputFormatters: [LengthLimitingTextInputFormatter(60)],
+          decoration: InputDecoration(
+            labelText: 'Password',
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => obscurePassword = !obscurePassword),
+              icon: Icon(
+                obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton(
+            onPressed: login,
+            child: const Text('Login and continue'),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () async {
+              final address = email.text.trim();
+              if (address.isEmpty) {
+                showMessage(
+                  context,
+                  'Enter your email to receive a reset link.',
+                );
+                return;
+              }
+              try {
+                await FirebaseBackend.instance.sendPasswordReset(address);
+                if (context.mounted) {
+                  showMessage(
+                    context,
+                    'Password reset link sent to your email.',
+                  );
+                }
+              } on FirebaseAuthException catch (error) {
+                if (context.mounted)
+                  showMessage(context, _authErrorMessage(error));
+              }
+            },
+            child: const Text('Forgot password?'),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: () async {
+            try {
+              final credential = await FirebaseBackend.instance
+                  .signInWithGoogle();
+              final backend = FirebaseBackend.instance;
+              var profile = await backend.loadUserProfile();
+              if (profile == null) {
+                await backend.savePatientProfile(
+                  name: credential.user?.displayName ?? 'Patient',
+                  phone: '',
+                );
+                profile = await backend.loadUserProfile();
+              }
+              if (profile?['accountType'] != 'patient') {
+                await backend.signOut();
+                if (context.mounted)
+                  showMessage(
+                    context,
+                    'This account is not registered as a patient.',
+                  );
+                return;
+              }
+              final store = DemoStore.instance;
+              store.patientName = '${profile?['name'] ?? 'Patient'}';
+              store.patientEmail = backend.currentUser?.email;
+              store.patientPhone = '${profile?['phone'] ?? ''}';
+              await store.loadFirebaseClinics();
+              if (!context.mounted) return;
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const PatientDashboard(),
+                ),
+                (_) => false,
+              );
+            } on FirebaseAuthException catch (error) {
+              if (context.mounted)
+                showMessage(context, _authErrorMessage(error));
+            } catch (error) {
+              if (context.mounted)
+                showMessage(context, 'Google sign-in failed: $error');
+            }
+          },
+          icon: const Icon(Icons.g_mobiledata, size: 24),
+          label: const Text('Continue with Google'),
+        ),
+        Center(
+          child: TextButton(
+            onPressed: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const PatientSignupPage()),
+            ),
+            child: const Text('New patient? Create an account'),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class PatientSignupPage extends StatefulWidget {
   const PatientSignupPage({super.key});
+
   @override
   State<PatientSignupPage> createState() => _PatientSignupPageState();
 }
@@ -151,75 +353,324 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
   final name = TextEditingController();
   final email = TextEditingController();
   final phone = TextEditingController();
+  final password = TextEditingController();
+  final confirmPassword = TextEditingController();
+  bool obscurePassword = true;
+  bool obscureConfirmPassword = true;
+  bool _googleSelected = false;
 
   @override
   void dispose() {
     name.dispose();
     email.dispose();
     phone.dispose();
+    password.dispose();
+    confirmPassword.dispose();
     super.dispose();
   }
 
-  void signup() {
+  Future<void> _selectGoogleAccount() async {
+    try {
+      final credential = await FirebaseBackend.instance.beginGoogleAccountSelection();
+      final existing = await FirebaseBackend.instance.loadUserProfile();
+      if (existing != null) {
+        await FirebaseBackend.instance.signOut();
+        if (mounted) showMessage(context, 'This Google account already has a profile. Please log in instead.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _googleSelected = true;
+        email.text = credential.user?.email ?? '';
+        name.text = credential.user?.displayName ?? '';
+      });
+    } on FirebaseAuthException catch (error) {
+      if (mounted) showMessage(context, _authErrorMessage(error));
+    } catch (error) {
+      if (mounted) showMessage(context, 'Google account selection failed: $error');
+    }
+  }
+
+  Future<void> signup() async {
     if (name.text.trim().isEmpty ||
         email.text.trim().isEmpty ||
-        phone.text.trim().isEmpty) {
-      showMessage(context, 'Complete all three fields.');
+        phone.text.trim().isEmpty ||
+        (!_googleSelected &&
+            (password.text.isEmpty || confirmPassword.text.isEmpty))) {
+      showMessage(context, 'Complete all fields to create your account.');
       return;
     }
-    final store = DemoStore.instance;
-    store.patientName = name.text.trim();
-    store.patientEmail = email.text.trim();
-    store.patientPhone = phone.text.trim();
-    store.notifyChanged();
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const PatientDashboard()),
-      (_) => false,
-    );
+    final emailValue = email.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(emailValue)) {
+      showMessage(context, 'Enter a valid email address.');
+      return;
+    }
+    final phoneDigits = phone.text.replaceAll(RegExp(r'\D'), '');
+    if (!RegExp(r'^\d{10}$').hasMatch(phoneDigits)) {
+      showMessage(context, 'Enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (!_googleSelected && password.text.length < 6) {
+      showMessage(context, 'Password must contain at least 6 characters.');
+      return;
+    }
+    if (!_googleSelected && password.text.length > 60) {
+      showMessage(context, 'Password must be 60 characters or fewer.');
+      return;
+    }
+    if (!_googleSelected && password.text != confirmPassword.text) {
+      showMessage(context, 'Passwords do not match.');
+      return;
+    }
+
+    try {
+      if (_googleSelected) {
+        await FirebaseBackend.instance.saveGoogleProfile(
+          role: 'Patient',
+          name: name.text,
+          phone: phoneDigits,
+        );
+      } else {
+        await FirebaseBackend.instance.register(
+          name: name.text,
+          email: emailValue,
+          phone: phoneDigits,
+          password: password.text,
+          role: 'Patient',
+        );
+      }
+      await FirebaseBackend.instance.savePatientProfile(
+        name: name.text,
+        phone: phoneDigits,
+      );
+      final store = DemoStore.instance;
+      store.patientName = name.text.trim();
+      store.patientEmail = emailValue.toLowerCase();
+      store.patientPhone = phoneDigits;
+      await store.loadFirebaseClinics();
+      store.notifyChanged();
+
+      final dashboard = MaterialPageRoute<void>(
+        builder: (_) => const PatientDashboard(),
+      );
+      if (kIsWeb) {
+        Navigator.pushReplacement(context, dashboard);
+      } else {
+        Navigator.pushAndRemoveUntil(context, dashboard, (_) => false);
+      }
+    } on FirebaseAuthException catch (error) {
+      showMessage(context, _authErrorMessage(error));
+    } catch (error) {
+      showMessage(context, 'Could not create the account: $error');
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Patient Sign Up')),
-        body: FormColumn(
-          children: [
-            const PageTitle('Create your patient profile'),
-            const Text('Enter your details to open your patient dashboard.'),
-            const SizedBox(height: 18),
-            LabeledField(controller: name, label: 'Full name'),
-            LabeledField(
-                controller: email,
-                label: 'Email address',
-                type: TextInputType.emailAddress),
-            LabeledField(
-                controller: phone,
-                label: 'Mobile number',
-                type: TextInputType.phone),
-            const SizedBox(height: 8),
-            FilledButton(
-                onPressed: signup,
-                child: const Text('Create account')),
-            TextButton(
-              onPressed: () => Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const PatientLoginPage()),
+  Widget build(BuildContext context) {
+    return _AuthScaffold(
+      title: 'Create your account',
+      subtitle: 'Set up your patient profile to book and track clinic visits.',
+      children: [
+        LabeledField(controller: name, label: 'Full name'),
+        OutlinedButton.icon(
+          onPressed: _googleSelected ? null : _selectGoogleAccount,
+          icon: const Icon(Icons.g_mobiledata, size: 24),
+          label: Text(_googleSelected ? 'Google account selected' : 'Continue with Google'),
+        ),
+        TextFormField(
+          controller: email,
+          readOnly: _googleSelected,
+          keyboardType: TextInputType.emailAddress,
+          decoration: InputDecoration(
+            labelText: 'Email address',
+            suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
+          ),
+        ),
+        if (!_googleSelected) TextFormField(
+          controller: phone,
+          keyboardType: TextInputType.number,
+          inputFormatters: [_MobileNumberFormatter()],
+          decoration: const InputDecoration(
+            labelText: 'Mobile number',
+            hintText: 'xxxxx xxxxx',
+            counterText: '',
+          ),
+        ),
+        if (!_googleSelected) TextFormField(
+          controller: password,
+          obscureText: obscurePassword,
+          inputFormatters: [LengthLimitingTextInputFormatter(60)],
+          decoration: InputDecoration(
+            labelText: 'Create password',
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => obscurePassword = !obscurePassword),
+              icon: Icon(
+                obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
               ),
-              child: const Text('Already registered? Login'),
             ),
-          ],
+          ),
+        ),
+        TextFormField(
+          controller: confirmPassword,
+          obscureText: obscureConfirmPassword,
+          inputFormatters: [LengthLimitingTextInputFormatter(60)],
+          decoration: InputDecoration(
+            labelText: 'Confirm password',
+            suffixIcon: IconButton(
+              onPressed: () => setState(
+                () => obscureConfirmPassword = !obscureConfirmPassword,
+              ),
+              icon: Icon(
+                obscureConfirmPassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: FilledButton(
+            onPressed: signup,
+            child: const Text('Create account'),
+          ),
+        ),
+        Center(
+          child: TextButton(
+            onPressed: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const PatientLoginPage()),
+            ),
+            child: const Text('Already registered? Login'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AuthScaffold extends StatelessWidget {
+  const _AuthScaffold({
+    required this.title,
+    required this.subtitle,
+    required this.children,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb) {
+      return Scaffold(
+        backgroundColor: _background,
+        appBar: AppBar(title: const Text('Swasthnic')),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _navy.withValues(alpha: 0.045),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: _navy,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(color: _muted, height: 1.4),
+                    ),
+                    const SizedBox(height: 20),
+                    ...children.map(
+                      (child) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: child,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       );
+    }
+    return Scaffold(
+      backgroundColor: _background,
+      appBar: AppBar(
+        title: const Text('Swasthnic'),
+        backgroundColor: _background,
+      ),
+      body: FormColumn(
+        children: [
+          const Icon(
+            Icons.health_and_safety_rounded,
+            color: _primary,
+            size: 48,
+          ),
+          const SizedBox(height: 12),
+          PageTitle(title),
+          Text(subtitle, textAlign: TextAlign.center),
+          const SizedBox(height: 20),
+          ...children,
+          const SizedBox(height: 12),
+          const InfoCard(
+            text:
+                'Prototype notice: patient accounts are stored only in temporary app memory. They are cleared when the app restarts. This is not secure production authentication.',
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class PatientDashboard extends StatefulWidget {
   const PatientDashboard({super.key});
+
   @override
   State<PatientDashboard> createState() => _PatientDashboardState();
 }
 
 class _PatientDashboardState extends State<PatientDashboard> {
   int index = 0;
+
+  Future<void> _logoutFromWebsite() async {
+    await DemoStore.instance.stopFirebaseSync();
+    await FirebaseBackend.instance.signOut();
+    final store = DemoStore.instance;
+    store.patientName = null;
+    store.patientEmail = null;
+    store.patientPhone = null;
+    store.notifyChanged();
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -231,33 +682,54 @@ class _PatientDashboardState extends State<PatientDashboard> {
           PatientHomePage(onSearch: () => setState(() => index = 1)),
           const PatientDoctorSearchPage(),
           const PatientTokenPage(),
-          const PatientAccountPage(),
+          PatientAccountPage(onLogout: kIsWeb ? _logoutFromWebsite : null),
         ];
+
+        if (kIsWeb) {
+          return _PatientWebsiteShell(
+            index: index,
+            onSelect: (value) => setState(() => index = value),
+            onLogout: _logoutFromWebsite,
+            child: IndexedStack(index: index, children: pages),
+          );
+        }
+
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Patient Dashboard'),
+            title: const Text('Swasthnic'),
             actions: [
               IconButton(
-                tooltip: 'Account',
+                tooltip: 'My profile',
                 onPressed: () => setState(() => index = 3),
                 icon: const Icon(Icons.account_circle_outlined),
-              )
+              ),
+              const SizedBox(width: 6),
             ],
           ),
-          body: pages[index],
+          body: IndexedStack(index: index, children: pages),
           bottomNavigationBar: NavigationBar(
             selectedIndex: index,
-            onDestinationSelected: (v) => setState(() => index = v),
+            onDestinationSelected: (value) => setState(() => index = value),
             destinations: const [
               NavigationDestination(
-                  icon: Icon(Icons.home_outlined), label: 'Home'),
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home_rounded),
+                label: 'Home',
+              ),
               NavigationDestination(
-                  icon: Icon(Icons.search), label: 'Search'),
+                icon: Icon(Icons.search_rounded),
+                label: 'Find doctors',
+              ),
               NavigationDestination(
-                  icon: Icon(Icons.confirmation_number_outlined),
-                  label: 'My tokens'),
+                icon: Icon(Icons.confirmation_number_outlined),
+                selectedIcon: Icon(Icons.confirmation_number_rounded),
+                label: 'My tokens',
+              ),
               NavigationDestination(
-                  icon: Icon(Icons.person_outline), label: 'Profile'),
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded),
+                label: 'Profile',
+              ),
             ],
           ),
         );
@@ -266,52 +738,396 @@ class _PatientDashboardState extends State<PatientDashboard> {
   }
 }
 
+class _PatientWebsiteShell extends StatelessWidget {
+  const _PatientWebsiteShell({
+    required this.index,
+    required this.onSelect,
+    required this.onLogout,
+    required this.child,
+  });
+
+  final int index;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onLogout;
+  final Widget child;
+
+  static const _titles = ['Dashboard', 'Find Doctors', 'My Tokens', 'Profile'];
+  static const _icons = [
+    Icons.dashboard_outlined,
+    Icons.search_rounded,
+    Icons.confirmation_number_outlined,
+    Icons.person_outline_rounded,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    Widget sidebar(bool inDrawer) => _PatientWebsiteSidebar(
+      selectedIndex: index,
+      onSelect: (value) {
+        onSelect(value);
+        if (inDrawer) Navigator.of(context).pop();
+      },
+      onLogout: onLogout,
+    );
+
+    return Scaffold(
+      appBar: wide
+          ? null
+          : AppBar(
+              title: Text(_titles[index]),
+              actions: [
+                IconButton(
+                  tooltip: 'My profile',
+                  onPressed: () => onSelect(3),
+                  icon: const Icon(Icons.account_circle_outlined),
+                ),
+              ],
+            ),
+      drawer: wide ? null : Drawer(child: sidebar(true)),
+      body: Row(
+        children: [
+          if (wide) SizedBox(width: 244, child: sidebar(false)),
+          Expanded(
+            child: Column(
+              children: [
+                if (wide)
+                  Container(
+                    height: 66,
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _titles[index],
+                            style: const TextStyle(
+                              color: _navy,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.account_circle_outlined,
+                          color: _primary,
+                        ),
+                        const SizedBox(width: 9),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              DemoStore.instance.patientName ?? 'Patient',
+                              style: const TextStyle(
+                                color: _navy,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            Text(
+                              DemoStore.instance.patientEmail ?? '',
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: Container(
+                    color: _background,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1080),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PatientWebsiteSidebar extends StatelessWidget {
+  const _PatientWebsiteSidebar({
+    required this.selectedIndex,
+    required this.onSelect,
+    required this.onLogout,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onLogout;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        colors: [_navy, _primary],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ),
+    ),
+    child: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 22, 20, 18),
+            child: Row(
+              children: [
+                Icon(Icons.favorite_rounded, color: Colors.white, size: 26),
+                SizedBox(width: 10),
+                Text(
+                  'SWASTHNIC',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(color: Colors.white.withValues(alpha: 0.18), height: 1),
+          const SizedBox(height: 12),
+          for (var item = 0; item < _PatientWebsiteShell._titles.length; item++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              child: Material(
+                color: selectedIndex == item ? _secondary : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => onSelect(item),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _PatientWebsiteShell._icons[item],
+                          size: 19,
+                          color: selectedIndex == item
+                              ? Colors.white
+                              : const Color(0xFFC9D0FF),
+                        ),
+                        const SizedBox(width: 11),
+                        Text(
+                          _PatientWebsiteShell._titles[item],
+                          style: TextStyle(
+                            color: selectedIndex == item
+                                ? Colors.white
+                                : const Color(0xFFC9D0FF),
+                            fontWeight: selectedIndex == item
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          const Spacer(),
+          Divider(color: Colors.white.withValues(alpha: 0.18), height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: TextButton.icon(
+              onPressed: onLogout,
+              icon: const Icon(Icons.logout, color: Color(0xFFC9D0FF)),
+              label: const Text(
+                'Logout',
+                style: TextStyle(color: Color(0xFFC9D0FF)),
+              ),
+              style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class PatientHomePage extends StatelessWidget {
   const PatientHomePage({super.key, required this.onSearch});
+
   final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
     final store = DemoStore.instance;
+    final visits = store.patientVisits();
+
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        Text('Hello, ${store.patientName ?? 'Patient'}',
-            style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          'Hello, ${store.patientName ?? 'Patient'}',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: _navy,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 6),
-        const Text('Find a clinic and plan your visit.'),
+        const Text(
+          'Where would you like to go today?',
+          style: TextStyle(color: _muted),
+        ),
         const SizedBox(height: 20),
-        Card(
-          color: Theme.of(context).colorScheme.primaryContainer,
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.search, size: 34),
-                const SizedBox(height: 10),
-                const Text('Search for doctors',
-                    style: TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.bold)),
-                const Text(
-                    'Browse doctor and clinic profiles registered on this platform.'),
-                const SizedBox(height: 12),
-                FilledButton(
-                    onPressed: onSearch,
-                    child: const Text('Search doctors')),
-              ],
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [_primary, _secondary],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.medical_services_outlined,
+                color: Colors.white,
+                size: 34,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Book your clinic visit',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 7),
+              const Text(
+                'Search doctors, check their consultation timings and reserve your token.',
+                style: TextStyle(color: Colors.white, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: _primary,
+                ),
+                onPressed: onSearch,
+                icon: const Icon(Icons.search),
+                label: const Text('Search doctors'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        if (store.patientNotices().isNotEmpty) ...[
+          const Text(
+            'Queue updates',
+            style: TextStyle(
+              color: _navy,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...store
+              .patientNotices()
+              .take(4)
+              .map(
+                (notice) => Card(
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.notifications_active_outlined,
+                      color: _primary,
+                    ),
+                    title: Text(notice.message),
+                    subtitle: Text(
+                      TimeOfDay.fromDateTime(notice.createdAt).format(context),
+                    ),
+                  ),
+                ),
+              ),
+          const SizedBox(height: 12),
+        ],
+        _SectionHeader(
+          title: 'Available doctors',
+          actionText: 'View all',
+          onAction: onSearch,
+        ),
+        const SizedBox(height: 10),
+        ...store.clinics
+            .take(3)
+            .map((clinic) => ClinicProfileCard(clinic: clinic, compact: true)),
+        const SizedBox(height: 12),
+        const Text(
+          'Your latest tokens',
+          style: TextStyle(
+            color: _navy,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (visits.isEmpty)
+          const InfoCard(
+            text:
+                'You have no bookings yet. Search for a doctor to book your first token.',
+          ),
+        ...visits.take(2).map((visit) => PatientVisitCard(visit: visit)),
+        const SizedBox(height: 12),
+        const InfoCard(
+          text:
+              'Clinic listings and queue information in this prototype use demo data. They are not verified live clinic services.',
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, this.actionText, this.onAction});
+
+  final String title;
+  final String? actionText;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: _navy,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ),
-        const SizedBox(height: 20),
-        const Text('Your latest tokens',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        if (store.patientVisits().isEmpty)
-          const InfoCard(
-              text:
-                  'You have no bookings yet. Search for a doctor to book your first token.'),
-        ...store.patientVisits().take(3).map((v) => PatientVisitCard(visit: v)),
+        if (actionText != null)
+          TextButton(onPressed: onAction, child: Text(actionText!)),
       ],
     );
   }
@@ -319,6 +1135,7 @@ class PatientHomePage extends StatelessWidget {
 
 class PatientDoctorSearchPage extends StatefulWidget {
   const PatientDoctorSearchPage({super.key});
+
   @override
   State<PatientDoctorSearchPage> createState() =>
       _PatientDoctorSearchPageState();
@@ -326,6 +1143,7 @@ class PatientDoctorSearchPage extends StatefulWidget {
 
 class _PatientDoctorSearchPageState extends State<PatientDoctorSearchPage> {
   final search = TextEditingController();
+  final Set<String> selectedCategories = {};
 
   @override
   void dispose() {
@@ -336,33 +1154,116 @@ class _PatientDoctorSearchPageState extends State<PatientDoctorSearchPage> {
   @override
   Widget build(BuildContext context) {
     final store = DemoStore.instance;
+
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        final query = search.text.toLowerCase();
-        final clinics = store.clinics.where((c) {
-          return c.doctorName.toLowerCase().contains(query) ||
-              c.clinicName.toLowerCase().contains(query) ||
-              c.speciality.toLowerCase().contains(query) ||
-              c.address.toLowerCase().contains(query);
+        final query = search.text.trim().toLowerCase();
+        final clinics = store.clinics.where((clinic) {
+          final category = clinic.specialityCategory.isEmpty
+              ? clinic.speciality
+              : clinic.specialityCategory;
+          final matchesCategory =
+              selectedCategories.isEmpty ||
+              selectedCategories.contains(category) ||
+              (category == 'Other' && selectedCategories.contains('Other'));
+          return matchesCategory &&
+              (clinic.doctorName.toLowerCase().contains(query) ||
+                  clinic.clinicName.toLowerCase().contains(query) ||
+                  clinic.speciality.toLowerCase().contains(query) ||
+                  clinic.address.toLowerCase().contains(query));
         }).toList();
+
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const PageTitle('Search doctors'),
+            const PageTitle('Find your doctor'),
+            const Text(
+              'Search by doctor name, speciality, clinic or location.',
+              style: TextStyle(color: _muted),
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: search,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: 'Doctor, clinic, speciality or area',
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                hintText: 'e.g. General Physician, Sion...',
+                prefixIcon: const Icon(Icons.search, color: _primary),
+                suffixIcon: search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        onPressed: () {
+                          search.clear();
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
+                filled: true,
+                fillColor: Colors.white,
               ),
             ),
             const SizedBox(height: 16),
+            Card(
+              color: Colors.white,
+              child: ExpansionTile(
+                leading: const Icon(Icons.filter_list, color: _primary),
+                title: Text(
+                  selectedCategories.isEmpty
+                      ? 'Filter by speciality'
+                      : '${selectedCategories.length} specialities selected',
+                ),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [...clinicSpecialityCategories, 'Other']
+                          .map(
+                            (category) => FilterChip(
+                              label: Text(category),
+                              selected: selectedCategories.contains(category),
+                              onSelected: (selected) => setState(() {
+                                if (selected) {
+                                  selectedCategories.add(category);
+                                } else {
+                                  selectedCategories.remove(category);
+                                }
+                              }),
+                              selectedColor: _background,
+                              checkmarkColor: _primary,
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Doctor listings',
+                    style: TextStyle(
+                      color: _navy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${clinics.length} found',
+                  style: const TextStyle(color: _muted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             if (clinics.isEmpty)
               const InfoCard(
                 text:
-                    'No doctors are listed yet. Doctors will appear here after they create and publish their clinic profiles on the website.',
+                    'No matching doctors found. Try another doctor name, speciality or area.',
               ),
             ...clinics.map((clinic) => ClinicProfileCard(clinic: clinic)),
           ],
@@ -373,173 +1274,812 @@ class _PatientDoctorSearchPageState extends State<PatientDoctorSearchPage> {
 }
 
 class ClinicProfileCard extends StatelessWidget {
-  const ClinicProfileCard({super.key, required this.clinic});
+  const ClinicProfileCard({
+    super.key,
+    required this.clinic,
+    this.compact = false,
+  });
+
   final Clinic clinic;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.only(bottom: 14),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (clinic.clinicPhoto.isNotEmpty)
-              NetworkPhoto(url: clinic.clinicPhoto, height: 150)
-            else
-              Container(
-                height: 115,
-                width: double.infinity,
-                color: Theme.of(context).colorScheme.primaryContainer,
-                child: const Icon(Icons.local_hospital, size: 48),
+  Widget build(BuildContext context) {
+    final store = DemoStore.instance;
+    final activeTokens = store.visits
+        .where(
+          (visit) =>
+              visit.clinicId == clinic.id &&
+              (visit.status == VisitStatus.waiting ||
+                  visit.status == VisitStatus.called),
+        )
+        .length;
+    final canBook = clinic.isWithinConsultationHours && clinic.queueEnabled;
+    final profilePhoto = profilePhotoProvider(clinic.profilePhoto);
+    final bookedVisit = store.activePatientVisitForClinic(
+      email: store.patientEmail ?? '',
+      clinicId: clinic.id,
+    );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (clinic.clinicPhoto.isNotEmpty)
+            NetworkPhoto(url: clinic.clinicPhoto, height: compact ? 105 : 145)
+          else
+            Container(
+              height: compact ? 90 : 118,
+              width: double.infinity,
+              color: _background,
+              child: const Icon(
+                Icons.local_hospital_rounded,
+                size: 46,
+                color: _primary,
               ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            ),
+          Padding(
+            padding: const EdgeInsets.all(15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (profilePhoto != null)
+                      CircleAvatar(backgroundImage: profilePhoto)
+                    else
+                      const CircleAvatar(
+                        backgroundColor: _background,
+                        child: Icon(Icons.person, color: _primary),
+                      ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            clinic.doctorName,
+                            style: const TextStyle(
+                              color: _navy,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            clinic.speciality,
+                            style: const TextStyle(color: _muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.verified_rounded,
+                      color: _secondary,
+                      size: 20,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 13),
+                Text(
+                  clinic.clinicName,
+                  style: const TextStyle(
+                    color: _navy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                _DetailLine(
+                  icon: Icons.location_on_outlined,
+                  text: clinic.address,
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        _openClinicDirections(context, clinic.address),
+                    icon: const Icon(Icons.directions_outlined, size: 18),
+                    label: const Text('Get directions'),
+                  ),
+                ),
+                _DetailLine(icon: Icons.phone_outlined, text: clinic.phone),
+                _DetailLine(
+                  icon: Icons.access_time_rounded,
+                  text: clinic.timings,
+                ),
+                const SizedBox(height: 9),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: canBook ? _background : const Color(0xFFFFF4E5),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (clinic.profilePhoto.isNotEmpty)
-                        CircleAvatar(
-                          backgroundImage: NetworkImage(clinic.profilePhoto),
-                        )
-                      else
-                        const CircleAvatar(child: Icon(Icons.person)),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(clinic.doctorName,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 17)),
-                            Text(clinic.speciality),
-                          ],
+                      Icon(
+                        canBook ? Icons.check_circle : Icons.schedule,
+                        size: 15,
+                        color: canBook ? _primary : const Color(0xFFB7791F),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        canBook
+                            ? 'Tokens currently available'
+                            : 'Outside consultation hours',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: canBook ? _primary : const Color(0xFFB7791F),
                         ),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '$activeTokens active tokens in the queue',
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+                if (bookedVisit != null) ...[
                   const SizedBox(height: 10),
-                  Text(clinic.clinicName,
-                      style: Theme.of(context).textTheme.titleMedium),
-                  Text(clinic.address),
-                  Text('Contact: ${clinic.phone}'),
-                  Text(clinic.timings),
-                  Text(clinic.isWithinConsultationHours
-                      ? 'Consultation hours: currently within listed timings'
-                      : 'Consultation hours: currently outside listed timings'),
-                  const SizedBox(height: 12),
-                  SizedBox(
+                  Container(
                     width: double.infinity,
-                    child: FilledButton(
-                      onPressed: clinic.isWithinConsultationHours &&
-                              clinic.queueEnabled
-                          ? () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      PatientBookingPage(clinic: clinic),
-                                ),
-                              )
-                          : () => showMessage(
-                                context,
-                                'Tokens are available when the clinic queue is active during the listed consultation hours.',
-                              ),
-                      child: Text(clinic.queueEnabled &&
-                              clinic.isWithinConsultationHours
-                          ? 'Book a token'
-                          : 'Tokens not available now'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: _background,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.confirmation_number_rounded,
+                          color: _primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Your token #${bookedVisit.token} is ${statusLabel(bookedVisit.status).toLowerCase()}. Open to view its summary.',
+                            style: const TextStyle(
+                              color: _navy,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: canBook || bookedVisit != null
+                        ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  PatientBookingPage(clinic: clinic),
+                            ),
+                          )
+                        : () => showMessage(
+                            context,
+                            'Tokens can be booked during the clinic consultation hours.',
+                          ),
+                    child: Text(
+                      bookedVisit != null
+                          ? 'View booked token'
+                          : canBook
+                          ? 'View details and book token'
+                          : 'Booking unavailable',
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class PatientBookingPage extends StatelessWidget {
-  const PatientBookingPage({super.key, required this.clinic});
+class _DetailLine extends StatelessWidget {
+  const _DetailLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: _secondary),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(color: _muted, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatMobile(String value) {
+  final digits = value.replaceAll(RegExp(r'\D'), '');
+  if (digits.length == 10) {
+    return '${digits.substring(0, 5)} ${digits.substring(5)}';
+  }
+  return value;
+}
+
+Future<void> _openClinicDirections(BuildContext context, String address) async {
+  final encodedAddress = Uri.encodeComponent(address);
+  final uri = defaultTargetPlatform == TargetPlatform.iOS
+      ? Uri.parse('https://maps.apple.com/?daddr=$encodedAddress')
+      : Uri.parse(
+          'https://www.google.com/maps/dir/?api=1&destination=$encodedAddress',
+        );
+  try {
+    if (!await launchUrl(
+          uri,
+          mode: kIsWeb
+              ? LaunchMode.platformDefault
+              : LaunchMode.externalApplication,
+          webOnlyWindowName: kIsWeb ? '_self' : null,
+        ) &&
+        context.mounted) {
+      showMessage(context, 'Could not open maps for this clinic.');
+    }
+  } catch (_) {
+    if (context.mounted) {
+      showMessage(context, 'Could not open maps for this clinic.');
+    }
+  }
+}
+
+class _BookingQueuePreview extends StatelessWidget {
+  const _BookingQueuePreview({required this.clinic});
   final Clinic clinic;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Confirm token')),
-        body: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final store = DemoStore.instance;
+    final ahead = store.patientsAhead(clinic.id);
+    final waitMinutes = store.bookingEstimateMinutes(clinic.id);
+    final turnAt = DateTime.now().add(Duration(minutes: waitMinutes));
+    final turnText = TimeOfDay.fromDateTime(turnAt).format(context);
+    final arrivalText = TimeOfDay.fromDateTime(
+      turnAt.isBefore(DateTime.now().add(const Duration(minutes: 10)))
+          ? DateTime.now()
+          : turnAt.subtract(const Duration(minutes: 10)),
+    ).format(context);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _background,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFC9D0FF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
             children: [
-              Text(clinic.clinicName,
-                  style: Theme.of(context).textTheme.headlineSmall),
-              Text(clinic.doctorName),
-              Text(clinic.timings),
-              const SizedBox(height: 16),
-              const Text(
-                  'A token will be booked using your patient profile details.'),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    final store = DemoStore.instance;
-                    final visit = store.book(
-                      name: store.patientName ?? 'Patient',
-                      clinicId: clinic.id,
-                      email: store.patientEmail ?? '',
-                      phone: store.patientPhone ?? '',
-                      registered: true,
-                    );
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => PatientBookingSuccess(visit: visit)),
-                    );
-                  },
-                  child: const Text('Confirm booking'),
+              Icon(Icons.queue_rounded, color: _primary),
+              SizedBox(width: 8),
+              Text(
+                'LIVE QUEUE ESTIMATE',
+                style: TextStyle(
+                  color: _navy,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: .7,
+                  fontSize: 12,
                 ),
-              )
+              ),
             ],
           ),
-        ),
-      );
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _QueueMetric(value: '$ahead', label: 'Patients ahead'),
+              ),
+              Container(width: 1, height: 48, color: const Color(0xFFC9D0FF)),
+              Expanded(
+                child: _QueueMetric(
+                  value: '$waitMinutes min',
+                  label: 'Estimated wait',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Icon(Icons.schedule_rounded, color: _primary, size: 20),
+              const SizedBox(width: 8),
+              const Text(
+                'Your estimated turn',
+                style: TextStyle(color: _navy, fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              Text(
+                turnText,
+                style: const TextStyle(
+                  color: _navy,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const Icon(Icons.circle, color: Color(0xFF16A34A), size: 10),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC9D0FF),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              const Icon(Icons.person_pin_circle, color: _primary, size: 21),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            'Please be at the clinic by $arrivalText (10 minutes before your estimated turn). Queue estimates can change as consultations finish.',
+            style: const TextStyle(color: _muted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class PatientBookingSuccess extends StatelessWidget {
-  const PatientBookingSuccess({super.key, required this.visit});
+class _BookedTokenSummary extends StatelessWidget {
+  const _BookedTokenSummary({required this.visit});
+
   final Visit visit;
 
   @override
   Widget build(BuildContext context) {
-    final clinic = DemoStore.instance.clinicById(visit.clinicId)!;
+    final store = DemoStore.instance;
+    final turnTime = store.estimatedTurnTime(visit);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _background,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFC9D0FF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'YOUR TOKEN IS BOOKED',
+            style: TextStyle(
+              color: _navy,
+              fontWeight: FontWeight.w800,
+              letterSpacing: .5,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Token #${visit.token}',
+            style: const TextStyle(
+              color: _navy,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text('Status: ${statusLabel(visit.status)}'),
+          const SizedBox(height: 4),
+          Text(
+            'Estimated turn: ${TimeOfDay.fromDateTime(turnTime).format(context)}',
+          ),
+          Text(
+            'Please arrive 10 minutes before your estimated turn. Queue estimates may change live.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QueueMetric extends StatelessWidget {
+  const _QueueMetric({required this.value, required this.label});
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Column(
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            color: _navy,
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: _muted, fontSize: 11),
+        ),
+      ],
+    ),
+  );
+}
+
+class PatientBookingPage extends StatelessWidget {
+  const PatientBookingPage({super.key, required this.clinic});
+
+  final Clinic clinic;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = DemoStore.instance;
+    final existingVisit = store.activePatientVisitForClinic(
+      email: store.patientEmail ?? '',
+      clinicId: clinic.id,
+    );
+    final alreadyBooked = existingVisit != null;
+
+    final bookingContent = ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const PageTitle('Confirm your visit'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (clinic.clinicPhoto.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: NetworkPhoto(url: clinic.clinicPhoto, height: 165),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                Text(
+                  clinic.doctorName,
+                  style: const TextStyle(
+                    color: _navy,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(clinic.speciality, style: const TextStyle(color: _muted)),
+                const Divider(height: 24),
+                Text(
+                  clinic.clinicName,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                _DetailLine(
+                  icon: Icons.location_on_outlined,
+                  text: clinic.address,
+                ),
+                _DetailLine(
+                  icon: Icons.access_time_rounded,
+                  text: clinic.timings,
+                ),
+                _DetailLine(icon: Icons.phone_outlined, text: clinic.phone),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Patient details',
+          style: TextStyle(
+            color: _navy,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _ProfileDetail(label: 'Full name', value: store.patientName ?? ''),
+        _ProfileDetail(label: 'Email', value: store.patientEmail ?? ''),
+        _ProfileDetail(
+          label: 'Mobile',
+          value: _formatMobile(store.patientPhone ?? ''),
+        ),
+        const SizedBox(height: 14),
+        if (existingVisit == null)
+          _BookingQueuePreview(clinic: clinic)
+        else
+          _BookedTokenSummary(visit: existingVisit),
+        const InfoCard(
+          text:
+              'Your token will be added to this clinic queue. The displayed consultation timing is the clinic schedule, not a guaranteed individual appointment slot.',
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          height: 52,
+          width: double.infinity,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: _primary,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: _secondary.withValues(alpha: 0.45),
+              disabledForegroundColor: Colors.white,
+            ),
+            onPressed: alreadyBooked
+                ? null
+                : () async {
+                    if (!clinic.isWithinConsultationHours ||
+                        !clinic.queueEnabled) {
+                      showMessage(
+                        context,
+                        'Token booking is not available now.',
+                      );
+                      return;
+                    }
+                    if (store.hasPatientBookedClinic(
+                      email: store.patientEmail ?? '',
+                      clinicId: clinic.id,
+                    )) {
+                      showMessage(
+                        context,
+                        'You have already booked a token for this doctor.',
+                      );
+                      return;
+                    }
+                    try {
+                      final visit = await store.book(
+                        name: store.patientName ?? 'Patient',
+                        clinicId: clinic.id,
+                        email: store.patientEmail ?? '',
+                        phone: store.patientPhone ?? '',
+                        registered: true,
+                      );
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PatientBookingSuccess(visit: visit),
+                        ),
+                      );
+                    } on StateError catch (error) {
+                      showMessage(context, error.message.toString());
+                    } catch (error) {
+                      showMessage(context, 'Could not book your token: $error');
+                    }
+                  },
+            icon: const Icon(Icons.confirmation_number_outlined),
+            label: Text(
+              alreadyBooked
+                  ? 'Already booked for this doctor'
+                  : 'Confirm and book token',
+            ),
+          ),
+        ),
+      ],
+    );
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Token booked')),
+      backgroundColor: _background,
+      appBar: AppBar(
+        title: const Text('Book your token'),
+        backgroundColor: _background,
+        foregroundColor: _navy,
+      ),
+      body: kIsWeb
+          ? Center(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 760),
+                margin: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _navy.withValues(alpha: 0.045),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: bookingContent,
+              ),
+            )
+          : bookingContent,
+    );
+  }
+}
+
+class _ProfileDetail extends StatelessWidget {
+  const _ProfileDetail({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        dense: true,
+        title: Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
+        subtitle: Text(
+          value,
+          style: const TextStyle(
+            color: _navy,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PatientBookingSuccess extends StatelessWidget {
+  const PatientBookingSuccess({super.key, required this.visit});
+
+  final Visit visit;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = DemoStore.instance;
+    final clinic = store.clinicById(visit.clinicId)!;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Token confirmed')),
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.check_circle, color: Colors.green, size: 64),
-              const SizedBox(height: 12),
-              const Text('Your token number'),
-              Text('${visit.token}',
-                  style: Theme.of(context).textTheme.displayLarge),
-              Text(clinic.clinicName),
-              Text('Estimated waiting time: '
-                  '${DemoStore.instance.estimatedWait(visit)} minutes'),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: () => Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const PatientDashboard()),
-                  (_) => false,
+              Container(
+                height: 82,
+                width: 82,
+                decoration: const BoxDecoration(
+                  color: _background,
+                  shape: BoxShape.circle,
                 ),
-                child: const Text('Back to dashboard'),
-              )
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: _primary,
+                  size: 52,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Your token is booked',
+                style: TextStyle(
+                  color: _navy,
+                  fontSize: 23,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Show this token at the clinic reception.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _muted),
+              ),
+              const SizedBox(height: 22),
+              Card(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'TOKEN NUMBER',
+                          style: TextStyle(
+                            color: _muted,
+                            letterSpacing: 1.3,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '${visit.token}',
+                          style: const TextStyle(
+                            color: _primary,
+                            fontSize: 64,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          clinic.doctorName,
+                          style: const TextStyle(
+                            color: _navy,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          clinic.clinicName,
+                          style: const TextStyle(color: _muted),
+                        ),
+                        const Divider(height: 26),
+                        Text(
+                          'Estimated waiting time: ${store.estimatedWait(visit)} minutes',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: _navy,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Estimated turn: ${TimeOfDay.fromDateTime(store.estimatedTurnTime(visit)).format(context)}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: _primary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          'Please arrive 10 minutes before your estimated turn. Queue estimates may change live.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton(
+                  onPressed: () {
+                    if (kIsWeb) {
+                      Navigator.pop(context);
+                    } else {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PatientDashboard(),
+                        ),
+                        (_) => false,
+                      );
+                    }
+                  },
+                  child: const Text('Go to patient dashboard'),
+                ),
+              ),
             ],
           ),
         ),
@@ -554,15 +2094,22 @@ class PatientTokenPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visits = DemoStore.instance.patientVisits();
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const PageTitle('My tokens and visit history'),
+        const PageTitle('My tokens'),
+        const Text(
+          'Track your bookings and previous clinic visits.',
+          style: TextStyle(color: _muted),
+        ),
+        const SizedBox(height: 14),
         if (visits.isEmpty)
           const InfoCard(
-              text:
-                  'Your bookings and completed visits will appear here after you book a token.'),
-        ...visits.map((v) => PatientVisitCard(visit: v)),
+            text:
+                'No tokens booked yet. Your token details and visit history will appear here.',
+          ),
+        ...visits.map((visit) => PatientVisitCard(visit: visit)),
       ],
     );
   }
@@ -570,60 +2117,206 @@ class PatientTokenPage extends StatelessWidget {
 
 class PatientVisitCard extends StatelessWidget {
   const PatientVisitCard({super.key, required this.visit});
+
   final Visit visit;
 
   @override
   Widget build(BuildContext context) {
     final store = DemoStore.instance;
     final clinic = store.clinicById(visit.clinicId);
+    final isActive =
+        visit.status == VisitStatus.waiting ||
+        visit.status == VisitStatus.called;
+    final visitDate = visit.completedAt ?? visit.createdAt;
+
     return Card(
-      child: ListTile(
-        leading: CircleAvatar(child: Text('${visit.token}')),
-        title: Text('${clinic?.clinicName ?? 'Clinic'} • Token ${visit.token}'),
-        subtitle: Text('${clinic?.doctorName ?? ''}\n'
-            '${statusLabel(visit.status)}'
-            '${visit.status == VisitStatus.waiting ? ' • Est. ${store.estimatedWait(visit)} min' : ''}'),
-        isThreeLine: true,
-        trailing: Icon(Icons.circle, size: 12, color: statusColour(visit.status)),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: _background,
+                  child: Text(
+                    '${visit.token}',
+                    style: const TextStyle(
+                      color: _primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        clinic?.clinicName ?? 'Clinic',
+                        style: const TextStyle(
+                          color: _navy,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        clinic?.doctorName ?? '',
+                        style: const TextStyle(color: _muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColour(visit.status).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusLabel(visit.status),
+                    style: TextStyle(
+                      color: statusColour(visit.status),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              visit.status == VisitStatus.completed
+                  ? 'Visited ${MaterialLocalizations.of(context).formatMediumDate(visitDate)}'
+                  : 'Booked ${MaterialLocalizations.of(context).formatMediumDate(visit.createdAt)}',
+              style: const TextStyle(color: _muted, fontSize: 12),
+            ),
+            if (isActive) ...[
+              const Divider(height: 22),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.hourglass_bottom,
+                    color: _secondary,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      'Estimated turn: ${TimeOfDay.fromDateTime(store.estimatedTurnTime(visit)).format(context)}  •  Wait: ${store.estimatedWait(visit)} min',
+                      style: const TextStyle(
+                        color: _navy,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Please arrive at the clinic 10 minutes before your estimated turn.',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class PatientAccountPage extends StatelessWidget {
-  const PatientAccountPage({super.key});
+  const PatientAccountPage({super.key, this.onLogout});
+
+  final VoidCallback? onLogout;
 
   @override
   Widget build(BuildContext context) {
     final store = DemoStore.instance;
+
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
         const PageTitle('My profile'),
-        const CircleAvatar(radius: 34, child: Icon(Icons.person, size: 36)),
-        const SizedBox(height: 12),
-        Text(store.patientName ?? ''),
-        Text(store.patientEmail ?? ''),
-        Text(store.patientPhone ?? ''),
-        const SizedBox(height: 20),
-        OutlinedButton.icon(
-          onPressed: () {
-            store.patientName = null;
-            store.patientEmail = null;
-            store.patientPhone = null;
-            store.notifyChanged();
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const PatientWelcome()),
-              (_) => false,
-            );
-          },
-          icon: const Icon(Icons.logout),
-          label: const Text('Logout'),
+        Center(
+          child: Column(
+            children: [
+              const CircleAvatar(
+                radius: 42,
+                backgroundColor: _primary,
+                child: Icon(
+                  Icons.person_rounded,
+                  color: Colors.white,
+                  size: 44,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                store.patientName ?? 'Patient',
+                style: const TextStyle(
+                  color: _navy,
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Text('Patient account', style: TextStyle(color: _muted)),
+            ],
+          ),
         ),
-        const InfoCard(
-            text:
-                'This prototype does not yet use secure passwords or real account authentication. Firebase Authentication will be added before real users are onboarded.'),
+        const SizedBox(height: 24),
+        const Text(
+          'Personal information',
+          style: TextStyle(
+            color: _navy,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _ProfileDetail(label: 'Full name', value: store.patientName ?? '—'),
+        _ProfileDetail(
+          label: 'Email address',
+          value: store.patientEmail ?? '—',
+        ),
+        _ProfileDetail(
+          label: 'Mobile number',
+          value: store.patientPhone ?? '—',
+        ),
+        const SizedBox(height: 18),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red.shade700,
+              side: BorderSide(color: Colors.red.shade200),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            ),
+            onPressed:
+                onLogout ??
+                () async {
+                  await store.stopFirebaseSync();
+                  await FirebaseBackend.instance.signOut();
+                  store.patientName = null;
+                  store.patientEmail = null;
+                  store.patientPhone = null;
+                  store.notifyChanged();
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PatientWelcome()),
+                    (_) => false,
+                  );
+                },
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Logout'),
+          ),
+        ),
       ],
     );
   }

@@ -1,4 +1,6 @@
-flutterimport 'package:flutter/foundation.dart';
+// ignore_for_file: file_names
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 void main() => runApp(const ClinicPrototypeApp());
@@ -249,6 +251,8 @@ class DemoStore extends ChangeNotifier {
     averageDurations[clinicId] = minutes;
     notifyListeners();
   }
+
+  void notifyChanged() => notifyListeners();
 }
 
 String statusText(VisitStatus status) {
@@ -628,7 +632,7 @@ class BookingConfirmation extends StatelessWidget {
 }
 
 class PatientBookings extends StatelessWidget {
-  PatientBookings({super.key});
+  const PatientBookings({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -693,7 +697,7 @@ class _PatientProfileState extends State<PatientProfile> {
             onPressed: () {
               store.signedInPatientName = null;
               store.signedInPatientEmail = null;
-              store.notifyListeners();
+              store.notifyChanged();
               setState(() {});
             },
             icon: const Icon(Icons.logout),
@@ -724,7 +728,7 @@ class _PatientProfileState extends State<PatientProfile> {
               }
               store.signedInPatientName = name.text.trim();
               store.signedInPatientEmail = email.text.trim();
-              store.notifyListeners();
+              store.notifyChanged();
               widget.onSignedIn();
               setState(() {});
             },
@@ -839,7 +843,7 @@ class _StaffPortalState extends State<StaffPortal> {
                         'Manage the clinic queue and patient visits. Demo workspace only.'),
                     const SizedBox(height: 18),
                     DropdownButtonFormField<String>(
-                      value: selectedClinicId,
+                      initialValue: selectedClinicId,
                       decoration:
                           const InputDecoration(labelText: 'Select clinic'),
                       items: store.clinics
@@ -1037,7 +1041,8 @@ class StaffVisitTile extends StatelessWidget {
                 Chip(
                   label: Text(statusText(visit.status)),
                   side: BorderSide.none,
-                  backgroundColor: statusColor(visit.status).withOpacity(.12),
+                  backgroundColor:
+                      statusColor(visit.status).withValues(alpha: .12),
                   labelStyle: TextStyle(color: statusColor(visit.status)),
                 ),
               ],
