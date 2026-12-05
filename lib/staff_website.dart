@@ -1,108 +1,1196 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'firebase_backend.dart';
+import 'patient_app.dart';
 import 'shared.dart';
+
+class AppColors {
+  static const Color primary = Color(0xFF293A9B);
+  static const Color secondary = Color(0xFF4856C9);
+  static const Color lightIndigo = Color(0xFF7986E8);
+  static const Color lavender = Color(0xFFC9D0FF);
+  static const Color background = Color(0xFFEEF0FF);
+  static const Color white = Color(0xFFFFFFFF);
+  static const Color darkNavy = Color(0xFF172554);
+  static const Color bodyText = Color(0xFF475569);
+  static const Color border = Color(0xFFE2E8F0);
+
+  static const Color success = Color(0xFF16A34A);
+  static const Color waiting = Color(0xFFF59E0B);
+  static const Color consultation = Color(0xFF2563EB);
+  static const Color cancelled = Color(0xFFDC2626);
+  static const Color information = Color(0xFF0891B2);
+}
+
+final RegExp _standardEmailRegex = RegExp(
+  r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+);
+
+String? _validateEmail(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return 'Email address is required';
+  if (!_standardEmailRegex.hasMatch(text)) {
+    return 'Enter a valid email (e.g. doctor@gmail.com)';
+  }
+  return null;
+}
+
+String _staffAuthError(FirebaseAuthException error) => switch (error.code) {
+  'email-already-in-use' => 'An account with this email already exists.',
+  'invalid-email' => 'Enter a valid email address.',
+  'invalid-credential' ||
+  'wrong-password' ||
+  'user-not-found' => 'Email or password is incorrect.',
+  'weak-password' => 'Choose a stronger password (at least 6 characters).',
+  'network-request-failed' => 'Check your internet connection and try again.',
+  _ => error.message ?? 'Authentication failed. Please try again.',
+};
+
+String? _validatePhone(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return 'Contact number is required';
+  if (!RegExp(r'^\d{10}$').hasMatch(text)) {
+    return 'Contact number must be exactly 10 digits';
+  }
+  return null;
+}
+
+class _DoctorAvatarPreset {
+  const _DoctorAvatarPreset({
+    required this.id,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.icon,
+  });
+
+  final String id;
+  final String label;
+  final Color background;
+  final Color foreground;
+  final IconData icon;
+}
+
+const List<_DoctorAvatarPreset> _doctorAvatarPresets = [
+  _DoctorAvatarPreset(
+    id: 'indigo_md',
+    label: 'Clinical Blue',
+    background: Color(0xFFC9D0FF),
+    foreground: Color(0xFF293A9B),
+    icon: Icons.medical_services_rounded,
+  ),
+  _DoctorAvatarPreset(
+    id: 'navy_doc',
+    label: 'Senior Physician',
+    background: Color(0xFFDBEAFE),
+    foreground: Color(0xFF172554),
+    icon: Icons.person_rounded,
+  ),
+  _DoctorAvatarPreset(
+    id: 'teal_care',
+    label: 'Specialist',
+    background: Color(0xFFCFFAFE),
+    foreground: Color(0xFF0891B2),
+    icon: Icons.health_and_safety_rounded,
+  ),
+  _DoctorAvatarPreset(
+    id: 'emerald_clinic',
+    label: 'Family Care',
+    background: Color(0xFFDCFCE7),
+    foreground: Color(0xFF16A34A),
+    icon: Icons.favorite_rounded,
+  ),
+];
+
+final Map<String, String> _selectedAvatarPresetByEmail = {};
+
+_DoctorAvatarPreset? _presetById(String? id) {
+  if (id == null) return null;
+  for (final preset in _doctorAvatarPresets) {
+    if (preset.id == id) return preset;
+  }
+  return null;
+}
+
+ThemeData _buildStaffTheme(BuildContext context) {
+  final base = Theme.of(context);
+  return base.copyWith(
+    scaffoldBackgroundColor: AppColors.background,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
+      primary: AppColors.primary,
+      secondary: AppColors.secondary,
+      surface: AppColors.white,
+      onPrimary: AppColors.white,
+      onSecondary: AppColors.white,
+      onSurface: AppColors.darkNavy,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: AppColors.white,
+      foregroundColor: AppColors.darkNavy,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        color: AppColors.darkNavy,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: AppColors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.border),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: AppColors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titleTextStyle: const TextStyle(
+        color: AppColors.darkNavy,
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
+        disabledBackgroundColor: AppColors.lavender.withValues(alpha: 0.65),
+        disabledForegroundColor: AppColors.bodyText,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.secondary),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.secondary,
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.primary;
+          }
+          return AppColors.white;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.white;
+          }
+          return AppColors.darkNavy;
+        }),
+        side: WidgetStateProperty.all(
+          const BorderSide(color: AppColors.border),
+        ),
+        shape: WidgetStateProperty.all(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: AppColors.white,
+      labelStyle: const TextStyle(color: AppColors.bodyText, fontSize: 13.5),
+      hintStyle: TextStyle(
+        color: AppColors.bodyText.withValues(alpha: 0.68),
+        fontSize: 13.5,
+      ),
+      helperStyle: const TextStyle(color: AppColors.bodyText, fontSize: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.cancelled),
+      ),
+    ),
+    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1),
+    textTheme: base.textTheme.copyWith(
+      headlineMedium: base.textTheme.headlineMedium?.copyWith(
+        color: AppColors.darkNavy,
+        fontWeight: FontWeight.w700,
+      ),
+      headlineSmall: base.textTheme.headlineSmall?.copyWith(
+        color: AppColors.darkNavy,
+        fontWeight: FontWeight.w700,
+      ),
+      titleLarge: base.textTheme.titleLarge?.copyWith(
+        color: AppColors.darkNavy,
+        fontWeight: FontWeight.w700,
+      ),
+      titleMedium: base.textTheme.titleMedium?.copyWith(
+        color: AppColors.darkNavy,
+        fontWeight: FontWeight.w600,
+      ),
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(color: AppColors.darkNavy),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(
+        color: AppColors.bodyText,
+      ),
+      bodySmall: base.textTheme.bodySmall?.copyWith(color: AppColors.bodyText),
+    ),
+  );
+}
+
+String _staffStatusLabel(VisitStatus status) {
+  switch (status) {
+    case VisitStatus.waiting:
+      return 'Waiting';
+    case VisitStatus.called:
+      return 'In Consultation';
+    case VisitStatus.completed:
+      return 'Completed';
+    case VisitStatus.skipped:
+      return 'Absent / Discarded';
+  }
+}
+
+Color _staffStatusColor(VisitStatus status) {
+  switch (status) {
+    case VisitStatus.waiting:
+      return AppColors.waiting;
+    case VisitStatus.called:
+      return AppColors.consultation;
+    case VisitStatus.completed:
+      return AppColors.success;
+    case VisitStatus.skipped:
+      return AppColors.cancelled;
+  }
+}
+
+class _StaffThemedPage extends StatelessWidget {
+  const _StaffThemedPage({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme(data: _buildStaffTheme(context), child: child);
+}
+
+class _ClinicBrandMark extends StatelessWidget {
+  const _ClinicBrandMark({this.darkBackground = true});
+  final bool darkBackground;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [AppColors.secondary, AppColors.lightIndigo],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(11),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.25),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: const Icon(
+          Icons.health_and_safety_rounded,
+          color: AppColors.white,
+          size: 20,
+        ),
+      ),
+    ],
+  );
+}
+
+class _DoctorProfileAvatar extends StatelessWidget {
+  const _DoctorProfileAvatar({
+    required this.clinic,
+    this.radius = 20,
+    this.presetOverride,
+    this.urlOverride,
+  });
+
+  final Clinic? clinic;
+  final double radius;
+  final String? presetOverride;
+  final String? urlOverride;
+
+  @override
+  Widget build(BuildContext context) {
+    final photoUrl = (urlOverride ?? clinic?.profilePhoto ?? '').trim();
+    final photoProvider = profilePhotoProvider(photoUrl);
+    final presetId =
+        presetOverride ??
+        (clinic != null
+            ? _selectedAvatarPresetByEmail[clinic!.email.toLowerCase()]
+            : null);
+    final preset = _presetById(presetId);
+
+    if (photoProvider != null) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: AppColors.lavender,
+        backgroundImage: photoProvider,
+        onBackgroundImageError: (_, _) {},
+        child: null,
+      );
+    }
+
+    if (preset != null) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: preset.background,
+        child: Icon(preset.icon, color: preset.foreground, size: radius * 1.05),
+      );
+    }
+
+    final initials = _initialsFor(clinic?.doctorName ?? 'DR');
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: AppColors.lavender.withValues(alpha: 0.55),
+      child: Text(
+        initials,
+        style: TextStyle(
+          color: AppColors.primary,
+          fontWeight: FontWeight.w700,
+          fontSize: radius * 0.72,
+        ),
+      ),
+    );
+  }
+
+  String _initialsFor(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'DR';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+}
+
+class _PortalSurfaceCard extends StatelessWidget {
+  const _PortalSurfaceCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(22),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: AppColors.border),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.darkNavy.withValues(alpha: 0.045),
+          blurRadius: 14,
+          offset: const Offset(0, 4),
+        ),
+      ],
+    ),
+    child: Padding(padding: padding, child: child),
+  );
+}
+
+class _StaffBanner extends StatelessWidget {
+  const _StaffBanner({
+    required this.text,
+    this.icon = Icons.info_outline,
+    this.color = AppColors.information,
+    this.action,
+  });
+
+  final String text;
+  final IconData icon;
+  final Color color;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: color.withValues(alpha: 0.25)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              color: AppColors.darkNavy,
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+        ),
+        if (action != null) ...[const SizedBox(width: 12), action!],
+      ],
+    ),
+  );
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.color, this.icon});
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: color.withValues(alpha: 0.28)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+        ] else ...[
+          Container(
+            width: 6.5,
+            height: 6.5,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+        ],
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 class WebsiteEntry extends StatelessWidget {
   const WebsiteEntry({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.medical_services_outlined,
-                      size: 76, color: Color(0xFF087F8C)),
-                  const SizedBox(height: 18),
-                  Text('Clinic Management Portal',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'A workspace for doctors and clinic receptionists.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const StaffLoginPage()),
-                      ),
-                      child: const Text('Login'),
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 760;
+                  final brand = _ClinicBrandPanel(
+                    compact: compact,
+                    icon: Icons.health_and_safety_rounded,
+                    title: 'Smart Clinic',
+                    subtitle: 'Your Health,\nOur Priority',
+                    showStethoscope: true,
+                  );
+                  final chooser = _PortalSurfaceCard(
+                    padding: EdgeInsets.all(compact ? 22 : 38),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Choose Account Type',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.darkNavy,
+                            fontSize: 27,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Select how you want to proceed',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.bodyText,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        _AccountTypeButton(
+                          icon: Icons.medical_services_rounded,
+                          title: 'Doctor',
+                          primary: true,
+                          onTap: () => _openOptions(context, 'Doctor'),
+                        ),
+                        const SizedBox(height: 14),
+                        _AccountTypeButton(
+                          icon: Icons.support_agent_rounded,
+                          title: 'Receptionist',
+                          onTap: () => _openOptions(context, 'Receptionist'),
+                        ),
+                        const SizedBox(height: 14),
+                        _AccountTypeButton(
+                          icon: Icons.person_rounded,
+                          title: 'Patient',
+                          onTap: () => _openOptions(context, 'Patient'),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const StaffCreateChoicePage()),
-                      ),
-                      child: const Text('Create Account'),
+                  );
+
+                  if (compact) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: 220, child: brand),
+                        const SizedBox(height: 14),
+                        chooser,
+                      ],
+                    );
+                  }
+                  return SizedBox(
+                    height: 610,
+                    child: Row(
+                      children: [
+                        Expanded(flex: 5, child: brand),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 6, child: chooser),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Doctor accounts create clinic profiles. Receptionists join a clinic using its invitation code.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
+
+  void _openOptions(BuildContext context, String role) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => WebsiteAccountOptionsPage(role: role)),
+  );
+}
+
+class WebsiteAccountOptionsPage extends StatelessWidget {
+  const WebsiteAccountOptionsPage({super.key, required this.role});
+  final String role;
+
+  Widget _loginPage() => switch (role) {
+    'Doctor' => const StaffLoginPage(initialRole: 'Doctor'),
+    'Receptionist' => const StaffLoginPage(initialRole: 'Receptionist'),
+    _ => const PatientLoginPage(),
+  };
+
+  Widget _createPage() => switch (role) {
+    'Doctor' => const DoctorCreateAccountPage(),
+    'Receptionist' => const ReceptionistCreateAccountPage(),
+    _ => const PatientSignupPage(),
+  };
+
+  IconData get _roleIcon => switch (role) {
+    'Doctor' => Icons.medical_services_rounded,
+    'Receptionist' => Icons.support_agent_rounded,
+    _ => Icons.person_rounded,
+  };
+
+  String get _roleDescription => switch (role) {
+    'Doctor' => 'Manage your clinic and care for your patients.',
+    'Receptionist' => 'Manage appointments and support your clinic team.',
+    _ => 'Find doctors, book tokens and follow your visit.',
+  };
+
+  @override
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 760;
+                  final brand = _ClinicBrandPanel(
+                    compact: compact,
+                    icon: _roleIcon,
+                    title: 'Smart Clinic',
+                    subtitle: _roleDescription,
+                    role: role,
+                  );
+                  final access = _PortalSurfaceCard(
+                    padding: EdgeInsets.all(compact ? 22 : 42),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: IconButton(
+                            tooltip: 'Back to account types',
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            color: AppColors.primary,
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.background,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: const BorderSide(color: AppColors.lavender),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: compact
+                              ? Alignment.center
+                              : Alignment.centerLeft,
+                          child: Container(
+                            width: 76,
+                            height: 76,
+                            decoration: BoxDecoration(
+                              color: AppColors.lavender.withValues(alpha: .55),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              _roleIcon,
+                              size: 42,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Text(
+                          '$role Access',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.darkNavy,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Choose an option to continue.',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.bodyText,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        _AccessActionButton(
+                          icon: Icons.login_rounded,
+                          title: 'Login',
+                          primary: true,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => _loginPage()),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _AccessActionButton(
+                          icon: Icons.person_add_alt_1_rounded,
+                          title: 'Create a New Account',
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => _createPage()),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  if (compact) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: 210, child: brand),
+                        const SizedBox(height: 14),
+                        access,
+                      ],
+                    );
+                  }
+                  return SizedBox(
+                    height: 610,
+                    child: Row(
+                      children: [
+                        Expanded(flex: 5, child: brand),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 6, child: access),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ClinicBrandPanel extends StatelessWidget {
+  const _ClinicBrandPanel({
+    required this.compact,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.role,
+    this.showStethoscope = false,
+  });
+
+  final bool compact;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? role;
+  final bool showStethoscope;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: EdgeInsets.all(compact ? 20 : 34),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xFF334BB5), AppColors.primary, Color(0xFF172B78)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(26),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.primary.withValues(alpha: .18),
+          blurRadius: 24,
+          offset: const Offset(0, 12),
+        ),
+      ],
+    ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          right: -22,
+          top: -28,
+          child: Icon(
+            Icons.add_rounded,
+            size: compact ? 90 : 130,
+            color: Colors.white.withValues(alpha: .08),
+          ),
+        ),
+        Positioned(
+          left: -28,
+          bottom: -35,
+          child: Icon(
+            Icons.medical_services_outlined,
+            size: compact ? 110 : 170,
+            color: Colors.white.withValues(alpha: .06),
+          ),
+        ),
+        Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: role == null
+              ? [
+                  Text(
+                    'Smart Clinic',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 27 : 38,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.6,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 12 : 18),
+                  Text(
+                    'Your Health, Our Priority',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .94),
+                      fontSize: compact ? 16 : 21,
+                      height: 1.4,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 18 : 28),
+                  Text(
+                    'Health  •  Care  •  Trust',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .86),
+                      fontSize: compact ? 13 : 15,
+                      letterSpacing: .8,
+                    ),
+                  ),
+                ]
+              : [
+                  Container(
+                    width: compact ? 66 : 94,
+                    height: compact ? 66 : 94,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .16),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .35),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: compact ? 38 : 56,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 10 : 18),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 23 : 34,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .92),
+                      fontSize: compact ? 13 : 17,
+                      height: 1.45,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 10 : 28),
+                  Icon(
+                    Icons.monitor_heart_outlined,
+                    size: compact ? 34 : 52,
+                    color: Colors.white.withValues(alpha: .75),
+                  ),
+                  if (showStethoscope) ...[
+                    SizedBox(height: compact ? 8 : 12),
+                    SizedBox(
+                      width: compact ? 110 : 160,
+                      height: compact ? 48 : 66,
+                      child: CustomPaint(
+                        painter: _StethoscopePainter(
+                          color: Colors.white.withValues(alpha: .88),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!compact) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: 170,
+                      height: 1,
+                      color: Colors.white.withValues(alpha: .35),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Care starts with you',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .8),
+                        fontSize: 13,
+                        letterSpacing: .7,
+                      ),
+                    ),
+                  ],
+                ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _StethoscopePainter extends CustomPainter {
+  const _StethoscopePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scaleX = size.width / 160;
+    final scaleY = size.height / 66;
+    canvas.save();
+    canvas.scale(scaleX, scaleY);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final leftTube = Path()
+      ..moveTo(49, 7)
+      ..lineTo(49, 22)
+      ..cubicTo(49, 38, 59, 47, 74, 47)
+      ..cubicTo(89, 47, 99, 38, 99, 22)
+      ..lineTo(99, 14);
+    canvas.drawPath(leftTube, paint);
+
+    final rightTube = Path()
+      ..moveTo(61, 7)
+      ..lineTo(61, 19)
+      ..cubicTo(61, 28, 66, 33, 74, 33);
+    canvas.drawPath(rightTube, paint);
+
+    canvas.drawLine(const Offset(45, 5), const Offset(53, 5), paint);
+    canvas.drawLine(const Offset(57, 5), const Offset(65, 5), paint);
+    canvas.drawCircle(const Offset(99, 12), 5, paint);
+    canvas.drawCircle(const Offset(74, 47), 3.5, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _StethoscopePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _AccountTypeButton extends StatelessWidget {
+  const _AccountTypeButton({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: primary ? AppColors.primary : AppColors.background,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: primary ? AppColors.primary : AppColors.lavender,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: .08),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 30,
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: primary ? Colors.white : AppColors.darkNavy,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 30,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _AccessActionButton extends StatelessWidget {
+  const _AccessActionButton({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: primary ? AppColors.primary : AppColors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 78,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: primary ? AppColors.primary : AppColors.secondary,
+            width: primary ? 1 : 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: .10),
+              blurRadius: 16,
+              offset: const Offset(0, 7),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 27,
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: primary ? Colors.white : AppColors.primary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 28,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class StaffCreateChoicePage extends StatelessWidget {
   const StaffCreateChoicePage({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Create account')),
-        body: Center(
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Create Account')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
+            child: _PortalSurfaceCard(
+              padding: const EdgeInsets.all(28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const PageTitle('Choose account type'),
-                  const Text('Are you registering as a doctor or receptionist?'),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.medical_services_outlined),
-                      label: const Text('Doctor – Create clinic profile'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const DoctorCreateAccountPage()),
+                  const Text(
+                    'Choose account type',
+                    style: TextStyle(
+                      color: AppColors.darkNavy,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Select whether you are registering as a doctor or joining a clinic as a receptionist.',
+                    style: TextStyle(color: AppColors.bodyText, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 20),
+                  _RoleChoiceTile(
+                    icon: Icons.medical_services_outlined,
+                    title: 'Doctor – Create clinic profile',
+                    subtitle:
+                        'Configure clinic timings, upload your profile photo, generate your receptionist code, and manage consultations.',
+                    isPrimary: true,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const DoctorCreateAccountPage(),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.support_agent),
-                      label: const Text('Receptionist – Join a clinic'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) =>
-                                const ReceptionistCreateAccountPage()),
+                  const SizedBox(height: 12),
+                  _RoleChoiceTile(
+                    icon: Icons.support_agent,
+                    title: 'Receptionist – Join a clinic',
+                    subtitle:
+                        'Enter the doctor-provided clinic code to manage walk-in entries and mark absent patients.',
+                    isPrimary: false,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const ReceptionistCreateAccountPage(),
                       ),
                     ),
                   ),
@@ -111,7 +1199,89 @@ class StaffCreateChoicePage extends StatelessWidget {
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
+}
+
+class _RoleChoiceTile extends StatelessWidget {
+  const _RoleChoiceTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.isPrimary,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(12),
+    child: Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isPrimary
+            ? AppColors.lavender.withValues(alpha: 0.25)
+            : AppColors.background.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isPrimary ? AppColors.secondary : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: isPrimary ? AppColors.primary : AppColors.white,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: isPrimary ? AppColors.primary : AppColors.border,
+              ),
+            ),
+            child: Icon(
+              icon,
+              color: isPrimary ? AppColors.white : AppColors.secondary,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppColors.darkNavy,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: AppColors.bodyText,
+                    fontSize: 12.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.chevron_right, color: AppColors.secondary),
+        ],
+      ),
+    ),
+  );
 }
 
 class DoctorCreateAccountPage extends StatefulWidget {
@@ -125,32 +1295,49 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   final formKey = GlobalKey<FormState>();
   final doctor = TextEditingController();
   final clinic = TextEditingController();
-  final speciality = TextEditingController();
+  final otherSpeciality = TextEditingController();
+  final qualification = TextEditingController();
   final address = TextEditingController();
   final phone = TextEditingController();
   final email = TextEditingController();
-  final profilePhoto = TextEditingController();
-  final clinicPhoto = TextEditingController();
+  final doctorPassword = TextEditingController();
   final morningStart = TextEditingController(text: '09:00');
   final morningEnd = TextEditingController(text: '12:00');
-  final eveningStart = TextEditingController(text: '17:00');
-  final eveningEnd = TextEditingController(text: '20:00');
+  final eveningStart = TextEditingController(text: '05:00');
+  final eveningEnd = TextEditingController(text: '08:00');
+  final minimumFee = TextEditingController();
+  final maximumFee = TextEditingController();
+  String morningStartPeriod = 'AM';
+  String morningEndPeriod = 'PM';
+  String eveningStartPeriod = 'PM';
+  String eveningEndPeriod = 'PM';
+  String? _selectedSpeciality;
+  String _selectedProfilePhotoData = '';
+  String _selectedClinicPhotoData = '';
+  String _degreePhotoData = '';
+  String _selectedAvatarPresetId = '';
+  bool _isPickingProfilePhoto = false;
+  bool _isPickingClinicPhoto = false;
+  bool _showDoctorPassword = false;
+  bool _googleSelected = false;
 
   @override
   void dispose() {
     for (final c in [
       doctor,
       clinic,
-      speciality,
+      otherSpeciality,
+      qualification,
       address,
       phone,
       email,
-      profilePhoto,
-      clinicPhoto,
+      doctorPassword,
       morningStart,
       morningEnd,
       eveningStart,
-      eveningEnd
+      eveningEnd,
+      minimumFee,
+      maximumFee,
     ]) {
       c.dispose();
     }
@@ -160,126 +1347,809 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   String? requiredValue(String? value) =>
       value == null || value.trim().isEmpty ? 'This field is required' : null;
 
-  void create() {
-    if (!formKey.currentState!.validate()) return;
-    if (parseClock(morningStart.text) == null ||
-        parseClock(morningEnd.text) == null ||
-        parseClock(eveningStart.text) == null ||
-        parseClock(eveningEnd.text) == null) {
-      showMessage(context, 'Enter timings in 24-hour HH:MM format.');
+  String? _validateTime(String? value, String period) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return 'Required';
+    if (parseClock('$text $period') == null) return 'Enter a valid time';
+    return null;
+  }
+
+  String? _validateDoctorPassword(String? value) {
+    if (_googleSelected) return null;
+    final text = value ?? '';
+    if (text.isEmpty) return 'Password is required';
+    if (text.length < 6) return 'Use at least 6 characters';
+    if (text.length > 60) return 'Use no more than 60 characters';
+    return null;
+  }
+
+  Future<void> _selectGoogleAccount() async {
+    try {
+      final credential = await FirebaseBackend.instance.beginGoogleAccountSelection();
+      final existing = await FirebaseBackend.instance.loadUserProfile();
+      if (existing != null) {
+        await FirebaseBackend.instance.signOut();
+        if (mounted) showMessage(context, 'This Google account already has a profile. Please log in instead.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _googleSelected = true;
+        email.text = credential.user?.email ?? '';
+        doctor.text = credential.user?.displayName ?? '';
+        doctorPassword.clear();
+      });
+    } on FirebaseAuthException catch (error) {
+      if (mounted) showMessage(context, _staffAuthError(error));
+    } catch (error) {
+      if (mounted) showMessage(context, 'Google account selection failed: $error');
+    }
+  }
+
+  Widget _timePair(_TimeInputField start, _TimeInputField end) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 440) {
+        return Column(children: [start, const SizedBox(height: 10), end]);
+      }
+      return Row(
+        children: [
+          Expanded(child: start),
+          const SizedBox(width: 12),
+          Expanded(child: end),
+        ],
+      );
+    },
+  );
+
+  Future<void> _browseClinicPhoto() async {
+    if (_isPickingClinicPhoto) return;
+    setState(() => _isPickingClinicPhoto = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.image,
+        dialogTitle: 'Choose clinic exterior or banner photo',
+      );
+      if (files.isEmpty) return;
+      final file = files.first;
+      final length = await file.length();
+      if (!mounted) return;
+      if (length != null && length > 5 * 1024 * 1024) {
+        showMessage(context, 'Choose a clinic photo smaller than 5 MB.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+        showMessage(context, 'Choose a clinic photo smaller than 5 MB.');
+        return;
+      }
+      final extension = (file.extension ?? '').toLowerCase();
+      final mimeType = switch (extension) {
+        'png' => 'image/png',
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'gif' => 'image/gif',
+        _ => null,
+      };
+      if (mimeType == null) {
+        showMessage(context, 'Choose a JPG, PNG, WEBP, or GIF image.');
+        return;
+      }
+      setState(
+        () => _selectedClinicPhotoData =
+            'data:$mimeType;base64,${base64Encode(bytes)}',
+      );
+    } catch (error) {
+      if (mounted) {
+        showMessage(context, 'Could not open the image picker: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingClinicPhoto = false);
+    }
+  }
+
+  Future<void> _browseDegreePhoto() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.image,
+      dialogTitle: 'Choose degree certificate photo',
+    );
+    if (files.isEmpty) return;
+    final file = files.first;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+      showMessage(context, 'Choose a degree image smaller than 5 MB.');
       return;
     }
+    final extension = (file.extension ?? '').toLowerCase();
+    final mimeType = switch (extension) {
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      _ => null,
+    };
+    if (mimeType == null) {
+      showMessage(context, 'Choose a JPG, PNG, WEBP, or GIF image.');
+      return;
+    }
+    setState(
+      () => _degreePhotoData = 'data:$mimeType;base64,${base64Encode(bytes)}',
+    );
+  }
+
+  Future<void> _browseProfilePhoto() async {
+    if (_isPickingProfilePhoto) return;
+    setState(() => _isPickingProfilePhoto = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.image,
+        dialogTitle: 'Choose doctor profile photo',
+      );
+      if (files.isEmpty) return;
+      final file = files.first;
+      if (!mounted) return;
+      final fileLength = await file.length();
+      if (!mounted) return;
+      if (fileLength != null && fileLength > 5 * 1024 * 1024) {
+        showMessage(context, 'Choose a profile image smaller than 5 MB.');
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+        showMessage(context, 'Choose a profile image smaller than 5 MB.');
+        return;
+      }
+
+      final extension = (file.extension ?? '').toLowerCase();
+      final mimeType = switch (extension) {
+        'png' => 'image/png',
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'webp' => 'image/webp',
+        'gif' => 'image/gif',
+        _ => null,
+      };
+      if (mimeType == null) {
+        showMessage(context, 'Choose a JPG, PNG, WEBP, or GIF image.');
+        return;
+      }
+      setState(() {
+        _selectedProfilePhotoData =
+            'data:$mimeType;base64,${base64Encode(bytes)}';
+        _selectedAvatarPresetId = '';
+      });
+    } catch (error) {
+      if (mounted) {
+        showMessage(context, 'Could not open the image picker: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isPickingProfilePhoto = false);
+    }
+  }
+
+  Future<void> create() async {
+    if (!formKey.currentState!.validate()) return;
+    if (_selectedProfilePhotoData.isEmpty) {
+      showMessage(context, 'Upload the doctor’s profile photo to continue.');
+      return;
+    }
+    if (_selectedClinicPhotoData.isEmpty) {
+      showMessage(
+        context,
+        'Upload a clinic exterior or banner photo to continue.',
+      );
+      return;
+    }
+    if (_selectedSpeciality == null) {
+      showMessage(context, 'Choose a doctor category to continue.');
+      return;
+    }
+    if (_selectedSpeciality == 'Other' && otherSpeciality.text.trim().isEmpty) {
+      showMessage(context, 'Enter the doctor speciality for Other.');
+      return;
+    }
+    final mStart = parseClock(
+      '${morningStart.text.trim()} $morningStartPeriod',
+    );
+    final mEnd = parseClock('${morningEnd.text.trim()} $morningEndPeriod');
+    final eStart = parseClock(
+      '${eveningStart.text.trim()} $eveningStartPeriod',
+    );
+    final eEnd = parseClock('${eveningEnd.text.trim()} $eveningEndPeriod');
+    if (mStart == null || mEnd == null || eStart == null || eEnd == null) {
+      showMessage(
+        context,
+        'Enter valid consultation times and choose AM or PM for each field.',
+      );
+      return;
+    }
+    if (mEnd <= mStart || eEnd == eStart) {
+      showMessage(
+        context,
+        'Morning end must follow its start; evening times must differ.',
+      );
+      return;
+    }
+
+    final minFee = int.tryParse(minimumFee.text.trim());
+    final maxFee = int.tryParse(maximumFee.text.trim());
+    if (minFee == null || maxFee == null || minFee < 0 || maxFee < minFee) {
+      showMessage(context, 'Enter valid estimated fees; maximum must be at least the minimum.');
+      return;
+    }
+
+    final normalizedEmail = email.text.trim();
+    _selectedAvatarPresetByEmail[normalizedEmail.toLowerCase()] =
+        _selectedAvatarPresetId;
+
+    try {
+      final backend = FirebaseBackend.instance;
+      if (_googleSelected) {
+        await backend.saveGoogleProfile(
+          role: 'Doctor',
+          name: doctor.text,
+          phone: phone.text,
+        );
+      } else if (backend.currentUser?.email?.toLowerCase() !=
+              normalizedEmail.toLowerCase() ||
+          (await backend.loadUserProfile()) == null) {
+        await backend.register(
+          name: doctor.text.trim(),
+          email: normalizedEmail,
+          phone: phone.text.trim(),
+          password: doctorPassword.text,
+          role: 'Doctor',
+        );
+      }
+      if (_selectedProfilePhotoData.startsWith('data:image/')) {
+        _selectedProfilePhotoData = await backend.uploadImageDataUrl(
+          dataUrl: _selectedProfilePhotoData,
+          imageType: 'doctor_profile',
+        );
+      }
+      if (_selectedClinicPhotoData.startsWith('data:image/')) {
+        _selectedClinicPhotoData = await backend.uploadImageDataUrl(
+          dataUrl: _selectedClinicPhotoData,
+          imageType: 'clinic_banner',
+        );
+      }
+      if (_degreePhotoData.startsWith('data:image/')) {
+        _degreePhotoData = await backend.uploadImageDataUrl(
+          dataUrl: _degreePhotoData,
+          imageType: 'degree_certificate',
+        );
+      }
+    } on FirebaseAuthException catch (error) {
+      showMessage(context, _staffAuthError(error));
+      return;
+    } catch (error) {
+      showMessage(context, 'Could not create the account: $error');
+      return;
+    }
+
     final created = DemoStore.instance.createClinic(
       doctorName: doctor.text.trim(),
       clinicName: clinic.text.trim(),
-      speciality: speciality.text.trim(),
+      speciality: _selectedSpeciality == 'Other'
+          ? otherSpeciality.text.trim()
+          : _selectedSpeciality!,
+      specialityCategory: _selectedSpeciality!,
+      qualification: qualification.text.trim(),
       address: address.text.trim(),
       phone: phone.text.trim(),
-      email: email.text.trim(),
-      profilePhoto: profilePhoto.text.trim(),
-      clinicPhoto: clinicPhoto.text.trim(),
-      morningStart: morningStart.text.trim(),
-      morningEnd: morningEnd.text.trim(),
-      eveningStart: eveningStart.text.trim(),
-      eveningEnd: eveningEnd.text.trim(),
+      email: normalizedEmail,
+      profilePhoto: _selectedProfilePhotoData,
+      degreePhoto: _degreePhotoData,
+      clinicPhoto: _selectedClinicPhotoData,
+      morningStart: '${morningStart.text.trim()} $morningStartPeriod',
+      morningEnd: '${morningEnd.text.trim()} $morningEndPeriod',
+      eveningStart: '${eveningStart.text.trim()} $eveningStartPeriod',
+      eveningEnd: '${eveningEnd.text.trim()} $eveningEndPeriod',
+      minimumEstimatedFee: minFee,
+      maximumEstimatedFee: maxFee,
     );
+    try {
+      await FirebaseBackend.instance.saveClinic(
+        created.id,
+        created.toFirestore(),
+        inviteCode: created.inviteCode,
+      );
+      await DemoStore.instance.loadFirebaseClinics();
+    } catch (error) {
+      showMessage(context, 'Clinic profile could not be saved: $error');
+      return;
+    }
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(
-          builder: (_) => DoctorCreatedPage(clinic: created)),
+      MaterialPageRoute(builder: (_) => DoctorCreatedPage(clinic: created)),
       (_) => false,
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Doctor registration')),
-        body: Form(
-          key: formKey,
-          child: FormColumn(
-            children: [
-              const PageTitle('Create your doctor and clinic profile'),
-              const Text(
-                  'Complete these details. Your clinic profile will then appear in the patient app.'),
-              const SizedBox(height: 16),
-              const SectionLabel('Doctor details'),
-              LabeledField(
-                  controller: doctor,
-                  label: 'Doctor full name',
-                  validator: requiredValue),
-              LabeledField(
-                  controller: speciality,
-                  label: 'Specialisation',
-                  validator: requiredValue),
-              LabeledField(
-                  controller: phone,
-                  label: 'Contact number',
-                  type: TextInputType.phone,
-                  validator: requiredValue),
-              LabeledField(
-                  controller: email,
-                  label: 'Email address',
-                  type: TextInputType.emailAddress,
-                  validator: requiredValue),
-              LabeledField(
-                  controller: profilePhoto,
-                  label: 'Doctor photo URL (prototype)',
-                  helper: 'Image upload will be connected later.'),
-              const SizedBox(height: 8),
-              const SectionLabel('Clinic details'),
-              LabeledField(
-                  controller: clinic,
-                  label: 'Clinic name',
-                  validator: requiredValue),
-              LabeledField(
-                  controller: address,
-                  label: 'Full clinic address',
-                  maxLines: 2,
-                  validator: requiredValue),
-              LabeledField(
-                  controller: clinicPhoto,
-                  label: 'Clinic photo URL (prototype)',
-                  helper: 'Image upload will be connected later.'),
-              const SizedBox(height: 8),
-              const SectionLabel('Consultation timings (24-hour HH:MM)'),
-              const Text('Morning session'),
-              Row(
-                children: [
-                  Expanded(
-                      child: LabeledField(
-                          controller: morningStart, label: 'Start')),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: LabeledField(
-                          controller: morningEnd, label: 'End')),
-                ],
-              ),
-              const Text('Evening session'),
-              Row(
-                children: [
-                  Expanded(
-                      child: LabeledField(
-                          controller: eveningStart, label: 'Start')),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: LabeledField(
-                          controller: eveningEnd, label: 'End')),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const InfoCard(
-                  text:
-                      'This prototype accepts image URLs instead of uploading photos. Secure account creation, photo storage and clinic verification will be added in the backend stage.'),
-              const SizedBox(height: 12),
-              SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                      onPressed: create,
-                      child: const Text('Create doctor account and clinic'))),
-            ],
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Doctor Registration')),
+      body: Form(
+        key: formKey,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                _PortalSurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Create your doctor and clinic profile',
+                        style: TextStyle(
+                          color: AppColors.darkNavy,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Fields marked mandatory are required to activate your clinic profile and receptionist invite code.',
+                        style: TextStyle(color: AppColors.bodyText),
+                      ),
+                      const SizedBox(height: 20),
+                      const _FormSectionHeader(
+                        icon: Icons.person_outline,
+                        title: 'Doctor details',
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _googleSelected ? null : _selectGoogleAccount,
+                        icon: const Icon(Icons.g_mobiledata, size: 24),
+                        label: Text(_googleSelected ? 'Google account selected' : 'Continue with Google'),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.background.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            _DoctorProfileAvatar(
+                              clinic: null,
+                              radius: 28,
+                              presetOverride: _selectedAvatarPresetId,
+                              urlOverride: _selectedProfilePhotoData,
+                            ),
+                            const SizedBox(width: 14),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Doctor profile photo *',
+                                    style: TextStyle(
+                                      color: AppColors.darkNavy,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Displayed in the doctor dashboard header and clinic profile.',
+                                    style: TextStyle(
+                                      color: AppColors.bodyText,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton.icon(
+                              onPressed: _isPickingProfilePhoto
+                                  ? null
+                                  : _browseProfilePhoto,
+                              icon: _isPickingProfilePhoto
+                                  ? const SizedBox(
+                                      width: 17,
+                                      height: 17,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.add_a_photo_outlined,
+                                      size: 17,
+                                    ),
+                              label: Text(
+                                _isPickingProfilePhoto
+                                    ? 'Opening files…'
+                                    : 'Browse Photo',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      LabeledField(
+                        controller: doctor,
+                        label: 'Doctor full name *',
+                        validator: requiredValue,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedSpeciality,
+                        decoration: const InputDecoration(
+                          labelText: 'Doctor category *',
+                        ),
+                        items: [...clinicSpecialityCategories, 'Other']
+                            .map(
+                              (value) => DropdownMenuItem(
+                                value: value,
+                                child: Text(value),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => _selectedSpeciality = value),
+                        validator: (value) =>
+                            value == null ? 'Choose a category' : null,
+                      ),
+                      if (_selectedSpeciality == 'Other') ...[
+                        const SizedBox(height: 12),
+                        LabeledField(
+                          controller: otherSpeciality,
+                          label: 'Speciality / type of doctor *',
+                          validator: requiredValue,
+                        ),
+                        const SizedBox(height: 12),
+                        LabeledField(
+                          controller: qualification,
+                          label: 'Qualification *',
+                          validator: requiredValue,
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: phone,
+                              keyboardType: TextInputType.phone,
+                              validator: _validatePhone,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(10),
+                              ],
+                              decoration: const InputDecoration(
+                                labelText: 'Contact number (10 digits) *',
+                                hintText: 'e.g. 9876543210',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: email,
+                              readOnly: _googleSelected,
+                              keyboardType: TextInputType.emailAddress,
+                              validator: _validateEmail,
+                              decoration: InputDecoration(
+                                labelText: 'Email address *',
+                                suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      const _FormSectionHeader(
+                        icon: Icons.local_hospital_outlined,
+                        title: 'Clinic details',
+                      ),
+                      const SizedBox(height: 12),
+                      LabeledField(
+                        controller: clinic,
+                        label: 'Clinic name *',
+                        validator: requiredValue,
+                      ),
+                      const SizedBox(height: 12),
+                      LabeledField(
+                        controller: address,
+                        label: 'Full clinic address *',
+                        maxLines: 2,
+                        helper:
+                            'Enter the complete address patients can use in Maps.',
+                        validator: requiredValue,
+                      ),
+                      const SizedBox(height: 12),
+                      if (!_googleSelected) TextFormField(
+                        controller: doctorPassword,
+                        obscureText: !_showDoctorPassword,
+                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                        validator: _validateDoctorPassword,
+                        decoration: InputDecoration(
+                          labelText: 'Set password *',
+                          helperText: 'Use 6–60 characters.',
+                          suffixIcon: IconButton(
+                            tooltip: _showDoctorPassword
+                                ? 'Hide password'
+                                : 'Show password',
+                            onPressed: () => setState(
+                              () => _showDoctorPassword = !_showDoctorPassword,
+                            ),
+                            icon: Icon(
+                              _showDoctorPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _browseDegreePhoto,
+                        icon: const Icon(Icons.workspace_premium_outlined),
+                        label: Text(
+                          _degreePhotoData.isEmpty
+                              ? 'Upload degree photo (optional)'
+                              : 'Degree photo selected',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.background.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Clinic exterior / banner photo *',
+                              style: TextStyle(
+                                color: AppColors.darkNavy,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Upload a clear photo of the outside of your clinic. Patients will see it when they open your doctor profile.',
+                              style: TextStyle(
+                                color: AppColors.bodyText,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            if (_selectedClinicPhotoData.isNotEmpty)
+                              NetworkPhoto(
+                                url: _selectedClinicPhotoData,
+                                height: 140,
+                              )
+                            else
+                              Container(
+                                height: 100,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: const Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  color: AppColors.secondary,
+                                  size: 32,
+                                ),
+                              ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: _isPickingClinicPhoto
+                                  ? null
+                                  : _browseClinicPhoto,
+                              icon: const Icon(Icons.folder_open_outlined),
+                              label: Text(
+                                _isPickingClinicPhoto
+                                    ? 'Opening files…'
+                                    : _selectedClinicPhotoData.isEmpty
+                                    ? 'Choose clinic photo *'
+                                    : 'Change clinic photo',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      const _FormSectionHeader(
+                        icon: Icons.schedule_outlined,
+                        title: 'Consultation timings *',
+                      ),
+                      const Text(
+                        'Set the clinic’s usual morning and evening hours.',
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Morning session',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      _timePair(
+                        _TimeInputField(
+                          controller: morningStart,
+                          label: 'Start *',
+                          period: morningStartPeriod,
+                          onPeriodChanged: (value) =>
+                              setState(() => morningStartPeriod = value),
+                          validator: (value) =>
+                              _validateTime(value, morningStartPeriod),
+                        ),
+                        _TimeInputField(
+                          controller: morningEnd,
+                          label: 'End *',
+                          period: morningEndPeriod,
+                          onPeriodChanged: (value) =>
+                              setState(() => morningEndPeriod = value),
+                          validator: (value) =>
+                              _validateTime(value, morningEndPeriod),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Evening session',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      _timePair(
+                        _TimeInputField(
+                          controller: eveningStart,
+                          label: 'Start *',
+                          period: eveningStartPeriod,
+                          onPeriodChanged: (value) =>
+                              setState(() => eveningStartPeriod = value),
+                          validator: (value) =>
+                              _validateTime(value, eveningStartPeriod),
+                        ),
+                        _TimeInputField(
+                          controller: eveningEnd,
+                          label: 'End *',
+                          period: eveningEndPeriod,
+                          onPeriodChanged: (value) =>
+                              setState(() => eveningEndPeriod = value),
+                          validator: (value) =>
+                              _validateTime(value, eveningEndPeriod),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const _FormSectionHeader(
+                        icon: Icons.currency_rupee_rounded,
+                        title: 'Estimated consultation fees *',
+                      ),
+                      const SizedBox(height: 10),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final minField = TextFormField(
+                            controller: minimumFee,
+                            keyboardType: TextInputType.number,
+                            validator: (value) =>
+                                int.tryParse(value?.trim() ?? '') == null
+                                    ? 'Enter minimum fee'
+                                    : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Minimum fee (₹) *',
+                              hintText: 'e.g. 1000',
+                            ),
+                          );
+                          final maxField = TextFormField(
+                            controller: maximumFee,
+                            keyboardType: TextInputType.number,
+                            validator: (value) =>
+                                int.tryParse(value?.trim() ?? '') == null
+                                    ? 'Enter maximum fee'
+                                    : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Maximum fee (₹) *',
+                              hintText: 'e.g. 1200',
+                            ),
+                          );
+                          if (constraints.maxWidth < 440) {
+                            return Column(
+                              children: [minField, const SizedBox(height: 10), maxField],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: minField),
+                              const SizedBox(width: 12),
+                              Expanded(child: maxField),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: create,
+                          child: const Text('Create doctor account and clinic'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      );
+      ),
+    ),
+  );
+}
+
+class _TimeInputField extends StatelessWidget {
+  const _TimeInputField({
+    required this.controller,
+    required this.label,
+    required this.validator,
+    required this.period,
+    required this.onPeriodChanged,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? Function(String?) validator;
+  final String period;
+  final ValueChanged<String> onPeriodChanged;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: controller,
+    validator: validator,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: 'e.g. 9:00',
+      suffixIcon: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: period,
+            isDense: true,
+            items: const [
+              DropdownMenuItem(value: 'AM', child: Text('AM')),
+              DropdownMenuItem(value: 'PM', child: Text('PM')),
+            ],
+            onChanged: (value) {
+              if (value != null) onPeriodChanged(value);
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _FormSectionHeader extends StatelessWidget {
+  const _FormSectionHeader({required this.icon, required this.title});
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 18, color: AppColors.secondary),
+      const SizedBox(width: 8),
+      Text(
+        title,
+        style: const TextStyle(
+          color: AppColors.darkNavy,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ],
+  );
 }
 
 class DoctorCreatedPage extends StatelessWidget {
@@ -287,109 +2157,289 @@ class DoctorCreatedPage extends StatelessWidget {
   final Clinic clinic;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Clinic profile created')),
-        body: Center(
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Clinic Profile Created')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: ListView(
-              padding: const EdgeInsets.all(22),
-              shrinkWrap: true,
-              children: [
-                const Icon(Icons.check_circle,
-                    color: Colors.green, size: 64),
-                const SizedBox(height: 12),
-                const PageTitle('Your clinic profile is created'),
-                Text(clinic.clinicName,
-                    style: Theme.of(context).textTheme.titleLarge),
-                Text(clinic.doctorName),
-                Text(clinic.speciality),
-                Text(clinic.address),
-                Text('Contact: ${clinic.phone}'),
-                Text(clinic.timings),
-                const SizedBox(height: 18),
-                const Text('Receptionist invitation code',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                SelectableText(
-                  clinic.inviteCode,
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineMedium
-                      ?.copyWith(letterSpacing: 4),
-                ),
-                const InfoCard(
-                    text:
-                        'Share this code only with the receptionist you authorise. In this demo, the code is stored locally and is not secure or shared across devices.'),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const StaffDashboard()),
-                    (_) => false,
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: _PortalSurfaceCard(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      _DoctorProfileAvatar(clinic: clinic, radius: 28),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Clinic profile created',
+                              style: TextStyle(
+                                color: AppColors.darkNavy,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${clinic.doctorName} • ${clinic.speciality}',
+                              style: const TextStyle(
+                                color: AppColors.secondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.check_circle,
+                        color: AppColors.success,
+                        size: 28,
+                      ),
+                    ],
                   ),
-                  child: const Text('Open doctor dashboard'),
-                ),
-              ],
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          clinic.clinicName,
+                          style: const TextStyle(
+                            color: AppColors.darkNavy,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(clinic.address),
+                        Text('Contact: ${clinic.phone}'),
+                        Text(clinic.timings),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.lavender.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.secondary),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Receptionist invitation code',
+                                style: TextStyle(
+                                  color: AppColors.darkNavy,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              SelectableText(
+                                clinic.inviteCode,
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(text: clinic.inviteCode),
+                            );
+                            showMessage(
+                              context,
+                              'Invitation code copied: ${clinic.inviteCode}',
+                            );
+                          },
+                          icon: const Icon(Icons.copy, size: 16),
+                          label: const Text('Copy'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const _StaffBanner(
+                    text:
+                        'Share this code only with your authorised receptionist so they can join your clinic and manage walk-in entries.',
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.dashboard_outlined, size: 18),
+                      onPressed: () => Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StaffDashboard(),
+                        ),
+                        (_) => false,
+                      ),
+                      label: const Text('Open doctor dashboard'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class StaffLoginPage extends StatefulWidget {
-  const StaffLoginPage({super.key});
+  const StaffLoginPage({super.key, this.initialRole});
+  final String? initialRole;
+
   @override
   State<StaffLoginPage> createState() => _StaffLoginPageState();
 }
 
 class _StaffLoginPageState extends State<StaffLoginPage> {
+  final formKey = GlobalKey<FormState>();
   final email = TextEditingController();
-  final code = TextEditingController();
-  String role = 'Doctor';
+  final password = TextEditingController();
+  late String role;
+  bool showPassword = false;
+
+  @override
+  void initState() {
+    super.initState();
+    role = widget.initialRole ?? 'Doctor';
+  }
 
   @override
   void dispose() {
     email.dispose();
-    code.dispose();
+    password.dispose();
     super.dispose();
   }
 
-  void login() {
+  Future<void> login() async {
+    if (!formKey.currentState!.validate()) return;
     final store = DemoStore.instance;
-    if (email.text.trim().isEmpty) {
-      showMessage(context, 'Enter your email address.');
+    try {
+      await FirebaseBackend.instance.signIn(
+        email: email.text.trim(),
+        password: password.text,
+      );
+      await store.loadFirebaseClinics();
+    } on FirebaseAuthException catch (error) {
+      showMessage(context, _staffAuthError(error));
+      return;
+    } catch (error) {
+      showMessage(context, 'Could not sign in: $error');
       return;
     }
+    Clinic? doctorClinic;
     if (role == 'Doctor') {
       final match = store.clinics.where(
-          (c) => c.email.toLowerCase() == email.text.trim().toLowerCase());
+        (c) => c.email.toLowerCase() == email.text.trim().toLowerCase(),
+      );
       if (match.isEmpty) {
+        await FirebaseBackend.instance.signOut();
         showMessage(
-            context, 'No doctor profile found for this email in this demo.');
+          context,
+          'No doctor profile found for this email in this demo.',
+        );
+        return;
+      }
+      if (FirebaseBackend.instance.currentUser?.email?.toLowerCase() !=
+          match.first.email.toLowerCase()) {
+        await FirebaseBackend.instance.signOut();
+        showMessage(context, 'No doctor clinic is linked to this account.');
         return;
       }
       store.staffRole = 'Doctor';
       store.staffEmail = email.text.trim();
       store.selectedClinicId = match.first.id;
+      final doctorProfile = await FirebaseBackend.instance.loadUserProfile();
+      match.first.inviteCode = '${doctorProfile?['clinicInviteCode'] ?? ''}';
+      doctorClinic = match.first;
     } else {
-      if (code.text.trim().isEmpty) {
-        showMessage(context, 'Enter your clinic invitation code.');
-        return;
-      }
-      final match = store.clinics.where((c) =>
-          c.inviteCode.toLowerCase() == code.text.trim().toUpperCase());
-      if (match.isEmpty) {
-        showMessage(context, 'Invitation code not found.');
+      final profile = await FirebaseBackend.instance.loadUserProfile();
+      final clinicId = profile?['clinicId'] as String?;
+      final clinic = clinicId == null ? null : store.clinicById(clinicId);
+      if (clinic == null || profile?['accountType'] != 'receptionist') {
+        await FirebaseBackend.instance.signOut();
+        showMessage(
+          context,
+          'No receptionist clinic is linked to this account. Create your receptionist account first.',
+        );
         return;
       }
       store.staffRole = 'Receptionist';
       store.staffEmail = email.text.trim();
-      store.selectedClinicId = match.first.id;
-      store.receptionistClinic[email.text.trim().toLowerCase()] =
-          match.first.id;
+      store.selectedClinicId = clinic.id;
+    }
+    if (doctorClinic != null) {
+      final controller = TextEditingController(
+        text: '${doctorClinic.averageMinutes}',
+      );
+      final saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: AppColors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text('Average consultation time'),
+          content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Minutes per patient'),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+      final minutes = int.tryParse(controller.text.trim());
+      controller.dispose();
+      if (!mounted || saved != true) return;
+      if (minutes == null || minutes < 1 || minutes > 240) {
+        showMessage(context, 'Enter an average between 1 and 240 minutes.');
+        return;
+      }
+      doctorClinic.averageMinutes = minutes;
+      store.persistClinicSettings(doctorClinic);
     }
     store.notifyChanged();
+    if (store.selectedClinicId != null) {
+      store.startStaffQueueSync(store.selectedClinicId!);
+    }
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const StaffDashboard()),
@@ -398,47 +2448,178 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Staff Login')),
-        body: FormColumn(
-          children: [
-            const PageTitle('Login to your clinic portal'),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'Doctor', label: Text('Doctor')),
-                ButtonSegment(
-                    value: 'Receptionist', label: Text('Receptionist')),
-              ],
-              selected: {role},
-              onSelectionChanged: (v) => setState(() => role = v.first),
-            ),
-            const SizedBox(height: 16),
-            LabeledField(
-                controller: email,
-                label: role == 'Doctor'
-                    ? 'Doctor email address'
-                    : 'Receptionist email address',
-                type: TextInputType.emailAddress),
-            if (role == 'Receptionist')
-              LabeledField(
-                  controller: code,
-                  label: 'Clinic invitation code'),
-            FilledButton(
-                onPressed: login, child: const Text('Login')),
-            TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const StaffCreateChoicePage()),
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Staff Login')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: _PortalSurfaceCard(
+              padding: const EdgeInsets.all(28),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Login to your clinic portal',
+                      style: TextStyle(
+                        color: AppColors.darkNavy,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Access the live consultation queue and clinic desk.',
+                      style: TextStyle(color: AppColors.bodyText),
+                    ),
+                    const SizedBox(height: 18),
+                    if (widget.initialRole == null) ...[
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(
+                            value: 'Doctor',
+                            icon: Icon(
+                              Icons.medical_services_outlined,
+                              size: 17,
+                            ),
+                            label: Text('Doctor'),
+                          ),
+                          ButtonSegment(
+                            value: 'Receptionist',
+                            icon: Icon(Icons.support_agent, size: 17),
+                            label: Text('Receptionist'),
+                          ),
+                        ],
+                        selected: {role},
+                        onSelectionChanged: (v) =>
+                            setState(() => role = v.first),
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+                    LabeledField(
+                      controller: email,
+                      label: role == 'Doctor'
+                          ? 'Doctor email address *'
+                          : 'Receptionist email address *',
+                      type: TextInputType.emailAddress,
+                      validator: _validateEmail,
+                    ),
+                    if (role == 'Doctor') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: password,
+                        obscureText: !showPassword,
+                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                        validator: (value) => value == null || value.isEmpty
+                            ? 'Password is required'
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: 'Password *',
+                          suffixIcon: IconButton(
+                            tooltip: showPassword
+                                ? 'Hide password'
+                                : 'Show password',
+                            onPressed: () =>
+                                setState(() => showPassword = !showPassword),
+                            icon: Icon(
+                              showPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (role == 'Receptionist') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: password,
+                        obscureText: !showPassword,
+                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                        validator: (value) => value == null || value.isEmpty
+                            ? 'Password is required'
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: 'Password *',
+                          suffixIcon: IconButton(
+                            tooltip: showPassword
+                                ? 'Hide password'
+                                : 'Show password',
+                            onPressed: () =>
+                                setState(() => showPassword = !showPassword),
+                            icon: Icon(
+                              showPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (role == 'Receptionist')
+                      const Padding(
+                        padding: EdgeInsets.only(top: 10),
+                        child: Text(
+                          'The clinic code is only needed when creating your receptionist account.',
+                          style: TextStyle(color: AppColors.bodyText),
+                        ),
+                      ),
+                    const SizedBox(height: 18),
+                    FilledButton(onPressed: login, child: const Text('Login')),
+                    TextButton(
+                      onPressed: () async {
+                        final address = email.text.trim();
+                        if (address.isEmpty) {
+                          showMessage(
+                            context,
+                            'Enter your email to receive a reset link.',
+                          );
+                          return;
+                        }
+                        try {
+                          await FirebaseBackend.instance.sendPasswordReset(
+                            address,
+                          );
+                          if (mounted)
+                            showMessage(
+                              context,
+                              'Password reset link sent to your email.',
+                            );
+                        } on FirebaseAuthException catch (error) {
+                          if (mounted)
+                            showMessage(context, _staffAuthError(error));
+                        }
+                      },
+                      child: const Text('Forgot password?'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => widget.initialRole == 'Doctor'
+                              ? const DoctorCreateAccountPage()
+                              : widget.initialRole == 'Receptionist'
+                              ? const ReceptionistCreateAccountPage()
+                              : const StaffCreateChoicePage(),
+                        ),
+                      ),
+                      child: const Text('Create a new account'),
+                    ),
+                  ],
+                ),
               ),
-              child: const Text('Create a new account'),
             ),
-            const InfoCard(
-                text:
-                    'Demo login: doctor uses the email used during clinic creation. Receptionist uses an email and the invitation code from the doctor. No password authentication is connected yet.'),
-          ],
+          ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class ReceptionistCreateAccountPage extends StatefulWidget {
@@ -450,38 +2631,111 @@ class ReceptionistCreateAccountPage extends StatefulWidget {
 
 class _ReceptionistCreateAccountPageState
     extends State<ReceptionistCreateAccountPage> {
+  final formKey = GlobalKey<FormState>();
   final name = TextEditingController();
   final email = TextEditingController();
   final code = TextEditingController();
+  final password = TextEditingController();
+  bool showPassword = false;
+  bool _googleSelected = false;
 
   @override
   void dispose() {
     name.dispose();
     email.dispose();
     code.dispose();
+    password.dispose();
     super.dispose();
   }
 
-  void joinClinic() {
-    final store = DemoStore.instance;
-    if (name.text.trim().isEmpty ||
-        email.text.trim().isEmpty ||
-        code.text.trim().isEmpty) {
-      showMessage(context, 'Enter your name, email and clinic code.');
+  Future<void> _selectGoogleAccount() async {
+    try {
+      final credential = await FirebaseBackend.instance.beginGoogleAccountSelection();
+      final existing = await FirebaseBackend.instance.loadUserProfile();
+      if (existing != null) {
+        await FirebaseBackend.instance.signOut();
+        if (mounted) showMessage(context, 'This Google account already has a profile. Please log in instead.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _googleSelected = true;
+        email.text = credential.user?.email ?? '';
+        name.text = credential.user?.displayName ?? '';
+        password.clear();
+      });
+    } on FirebaseAuthException catch (error) {
+      if (mounted) showMessage(context, _staffAuthError(error));
+    } catch (error) {
+      if (mounted) showMessage(context, 'Google account selection failed: $error');
+    }
+  }
+
+  Future<void> joinClinic() async {
+    if (!formKey.currentState!.validate()) return;
+    if (!_googleSelected &&
+        (password.text.length < 6 || password.text.length > 60)) {
+      showMessage(context, 'Password must contain 6 to 60 characters.');
       return;
     }
-    final match = store.clinics.where((c) =>
-        c.inviteCode.toLowerCase() == code.text.trim().toLowerCase());
-    if (match.isEmpty) {
-      showMessage(context, 'That clinic code is not valid in this demo.');
+    final store = DemoStore.instance;
+    try {
+      if (_googleSelected) {
+        await FirebaseBackend.instance.saveGoogleProfile(
+          role: 'Receptionist',
+          name: name.text,
+          phone: '',
+        );
+      } else {
+        await FirebaseBackend.instance.register(
+          name: name.text.trim(),
+          email: email.text.trim(),
+          phone: '',
+          password: password.text,
+          role: 'Receptionist',
+        );
+      }
+    } on FirebaseAuthException catch (error) {
+      showMessage(context, _staffAuthError(error));
+      return;
+    } catch (error) {
+      showMessage(context, 'Could not create the account: $error');
+      return;
+    }
+    final clinicId = await FirebaseBackend.instance.resolveInviteCode(
+      code.text,
+    );
+    if (clinicId == null) {
+      await FirebaseBackend.instance.discardPendingAccount();
+      showMessage(context, 'That clinic code is not valid.');
+      return;
+    }
+    try {
+      final joinedClinicId = await FirebaseBackend.instance.joinClinic(
+        inviteCode: code.text,
+        name: name.text,
+        phone: '',
+      );
+      final clinicData = await FirebaseBackend.instance.loadClinic(
+        joinedClinicId,
+      );
+      if (clinicData == null) throw StateError('Clinic profile was not found.');
+      final clinic = Clinic.fromFirestore(joinedClinicId, clinicData);
+      if (!store.clinics.any((item) => item.id == joinedClinicId)) {
+        store.clinics.add(clinic);
+      }
+      await store.loadFirebaseClinics();
+    } catch (error) {
+      await FirebaseBackend.instance.signOut();
+      showMessage(context, 'Could not join the clinic: $error');
       return;
     }
     store.staffRole = 'Receptionist';
     store.staffEmail = email.text.trim();
-    store.selectedClinicId = match.first.id;
-    store.receptionistClinic[email.text.trim().toLowerCase()] =
-        match.first.id;
+    store.selectedClinicId = clinicId;
+    store.receptionistClinic[email.text.trim().toLowerCase()] = clinicId;
     store.notifyChanged();
+    store.startStaffQueueSync(clinicId);
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const StaffDashboard()),
@@ -490,27 +2744,137 @@ class _ReceptionistCreateAccountPageState
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Receptionist registration')),
-        body: FormColumn(
-          children: [
-            const PageTitle('Join a clinic as receptionist'),
-            LabeledField(controller: name, label: 'Full name'),
-            LabeledField(
-                controller: email,
-                label: 'Email address',
-                type: TextInputType.emailAddress),
-            LabeledField(
-                controller: code, label: 'Doctor-provided clinic code'),
-            const InfoCard(
-                text:
-                    'The doctor must first create the clinic and share its invitation code with you. You will be linked to that clinic.'),
-            FilledButton(
-                onPressed: joinClinic,
-                child: const Text('Create receptionist account')),
-          ],
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: Scaffold(
+      appBar: AppBar(title: const Text('Receptionist Registration')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 500),
+            child: _PortalSurfaceCard(
+              padding: const EdgeInsets.all(28),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Join a clinic as receptionist',
+                      style: TextStyle(
+                        color: AppColors.darkNavy,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Enter your details and the doctor-provided clinic code to share the live queue.',
+                      style: TextStyle(color: AppColors.bodyText),
+                    ),
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      onPressed: _googleSelected ? null : _selectGoogleAccount,
+                      icon: const Icon(Icons.g_mobiledata, size: 24),
+                      label: Text(_googleSelected ? 'Google account selected' : 'Continue with Google'),
+                    ),
+                    const SizedBox(height: 12),
+                    LabeledField(
+                      controller: name,
+                      label: 'Full name *',
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Full name is required'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: email,
+                      readOnly: _googleSelected,
+                      keyboardType: TextInputType.emailAddress,
+                      validator: _validateEmail,
+                      decoration: InputDecoration(
+                        labelText: 'Email address *',
+                        suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
+                      ),
+                    ),
+                    if (!_googleSelected) const SizedBox(height: 12),
+                    if (!_googleSelected) TextFormField(
+                      controller: password,
+                      obscureText: !showPassword,
+                      inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                      validator: (value) => value == null || value.isEmpty
+                          ? 'Password is required'
+                          : null,
+                      decoration: InputDecoration(
+                        labelText: 'Set password *',
+                        helperText: 'Use 6–60 characters.',
+                        suffixIcon: IconButton(
+                          tooltip: showPassword
+                              ? 'Hide password'
+                              : 'Show password',
+                          onPressed: () =>
+                              setState(() => showPassword = !showPassword),
+                          icon: Icon(
+                            showPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    LabeledField(
+                      controller: code,
+                      label: 'Doctor-provided clinic code *',
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Clinic code is required'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    const _StaffBanner(
+                      text:
+                          'Once linked, you and the doctor share the same live queue. Use Walk-In Entry to allot tokens to walk-in patients.',
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: joinClinic,
+                      child: const Text('Create receptionist account'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-      );
+      ),
+    ),
+  );
+}
+
+enum _DashboardTab {
+  dashboard,
+  myClinic,
+  tokenQueue,
+  walkInEntry,
+  prescriptions,
+  profile,
+}
+
+enum _QueueFilter { all, waiting, called, completed, skipped }
+
+class _ClosingWarningInfo {
+  const _ClosingWarningInfo({
+    required this.sessionLabel,
+    required this.minutesLeft,
+    required this.waitingCount,
+    required this.estimatedNeededMinutes,
+  });
+
+  final String sessionLabel;
+  final int minutesLeft;
+  final int waitingCount;
+  final int estimatedNeededMinutes;
 }
 
 class StaffDashboard extends StatefulWidget {
@@ -521,141 +2885,165 @@ class StaffDashboard extends StatefulWidget {
 
 class _StaffDashboardState extends State<StaffDashboard> {
   final store = DemoStore.instance;
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _walkInNameController = TextEditingController();
+
+  _DashboardTab _activeTab = _DashboardTab.dashboard;
+  _QueueFilter _filter = _QueueFilter.all;
+  String? _shownWarningKey;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: store,
-        builder: (context, _) {
-          final role = store.staffRole ?? 'Doctor';
-          final isDoctor = role == 'Doctor';
-          final assignedId = store.selectedClinicId;
-          final clinic = assignedId == null ? null : store.clinicById(assignedId);
-          if (clinic == null) {
-            return Scaffold(
-              appBar: AppBar(title: const Text('Staff Portal')),
-              body: const Center(
-                  child: Text('No clinic is linked to this account.')),
-            );
-          }
-          final visits = store.visitsFor(clinic.id);
-          final active = store.activeCount(clinic.id);
-          final completed =
-              visits.where((v) => v.status == VisitStatus.completed).length;
-          return Scaffold(
-            appBar: AppBar(
-              title: Text('$role Dashboard'),
-              actions: [
-                IconButton(
-                  tooltip: 'Logout',
-                  onPressed: () {
-                    store.staffRole = null;
-                    store.staffEmail = null;
-                    store.selectedClinicId = null;
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const WebsiteEntry()),
-                      (_) => false,
-                    );
-                  },
-                  icon: const Icon(Icons.logout),
-                )
-              ],
+  void dispose() {
+    _searchController.dispose();
+    _walkInNameController.dispose();
+    super.dispose();
+  }
+
+  _ClosingWarningInfo? _computeClosingWarning(Clinic clinic, int waitingCount) {
+    if (!clinic.queueEnabled) return null;
+    final schedule = clinic.weeklySchedule[DateTime.now().weekday];
+    if (schedule == null) return null;
+    final now = TimeOfDay.now();
+    final currentMinutes = now.hour * 60 + now.minute;
+
+    _ClosingWarningInfo? checkSession(
+      String label,
+      String startStr,
+      String endStr,
+    ) {
+      final start = parseClock(startStr);
+      final end = parseClock(endStr);
+      if (start == null || end == null) return null;
+      if (start == end) return null;
+      final overnight = end < start;
+      if (overnight
+          ? currentMinutes < start
+          : (currentMinutes < start || currentMinutes >= end)) {
+        return null;
+      }
+      final minutesLeft = overnight
+          ? 24 * 60 - currentMinutes + end
+          : end - currentMinutes;
+      final neededMinutes = waitingCount * clinic.averageMinutes;
+      if (minutesLeft <= 30 &&
+          (waitingCount >= 15 || neededMinutes > minutesLeft)) {
+        return _ClosingWarningInfo(
+          sessionLabel: label,
+          minutesLeft: minutesLeft,
+          waitingCount: waitingCount,
+          estimatedNeededMinutes: neededMinutes,
+        );
+      }
+      return null;
+    }
+
+    final currentDayWarning =
+        checkSession(
+          'Morning',
+          schedule.morningStart ?? '',
+          schedule.morningEnd ?? '',
+        ) ??
+        checkSession(
+          'Evening',
+          schedule.eveningStart ?? '',
+          schedule.eveningEnd ?? '',
+        );
+    if (currentDayWarning != null) return currentDayWarning;
+    final yesterday =
+        clinic.weeklySchedule[DateTime.now().weekday == 1
+            ? 7
+            : DateTime.now().weekday - 1];
+    final yesterdayEnd = parseClock(yesterday?.eveningEnd ?? '');
+    final yesterdayStart = parseClock(yesterday?.eveningStart ?? '');
+    if (yesterdayStart != null &&
+        yesterdayEnd != null &&
+        yesterdayEnd < yesterdayStart &&
+        currentMinutes <= yesterdayEnd) {
+      final neededMinutes = waitingCount * clinic.averageMinutes;
+      final minutesLeft = yesterdayEnd - currentMinutes;
+      if (minutesLeft <= 30 &&
+          (waitingCount >= 15 || neededMinutes > minutesLeft)) {
+        return _ClosingWarningInfo(
+          sessionLabel: 'Evening',
+          minutesLeft: minutesLeft,
+          waitingCount: waitingCount,
+          estimatedNeededMinutes: neededMinutes,
+        );
+      }
+    }
+    return null;
+  }
+
+  void _maybeShowClosingPopup(
+    Clinic clinic,
+    bool isDoctor,
+    _ClosingWarningInfo? warning,
+  ) {
+    if (warning == null) return;
+    final key = '${clinic.id}_${warning.sessionLabel}';
+    if (_shownWarningKey == key) return;
+    _shownWarningKey = key;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openClosingWarningDialog(clinic, isDoctor, warning);
+    });
+  }
+
+  void _openClosingWarningDialog(
+    Clinic clinic,
+    bool isDoctor,
+    _ClosingWarningInfo warning,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => _StaffThemedPage(
+        child: AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: AppColors.waiting),
+              SizedBox(width: 10),
+              Expanded(child: Text('Consultation Session Ending Soon')),
+            ],
+          ),
+          content: Text(
+            '${warning.sessionLabel} consultation ends in ${warning.minutesLeft} minutes, and there are currently ${warning.waitingCount} patients waiting (~${warning.estimatedNeededMinutes} min required).\n\n'
+            'It is recommended to pause the queue now so no extra tokens are booked before closing.',
+            style: const TextStyle(color: AppColors.bodyText, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Keep Running'),
             ),
-            body: ListView(
-              padding: const EdgeInsets.all(18),
-              children: [
-                Text('Welcome, ${clinic.doctorName}',
-                    style: Theme.of(context).textTheme.headlineSmall),
-                Text(clinic.clinicName),
-                Text(clinic.address),
-                Text(clinic.timings),
-                const SizedBox(height: 16),
-                if (isDoctor) ...[
-                  const SectionLabel('Doctor controls'),
-                  InfoCard(text: 'Receptionist invitation code: ${clinic.inviteCode}'),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Clinic queue is active'),
-                    subtitle: Text(clinic.isWithinConsultationHours
-                        ? 'Current time is within the listed clinic hours.'
-                        : 'Current time is outside the listed clinic hours.'),
-                    value: clinic.queueEnabled,
-                    onChanged: (value) {
-                      clinic.queueEnabled = value;
-                      store.notifyChanged();
-                    },
-                  ),
-                  const Text(
-                    'Queue booking is enabled only when the clinic is within its listed timings and the doctor has activated the queue.',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    SummaryCard(label: 'Active tokens', value: '$active'),
-                    SummaryCard(
-                        label: 'Completed consultations',
-                        value: '$completed'),
-                    SummaryCard(
-                        label: 'Total visits today',
-                        value:
-                            '${visits.where((v) => v.createdAt.day == DateTime.now().day && v.createdAt.month == DateTime.now().month && v.createdAt.year == DateTime.now().year).length}'),
-                  ],
+            if (isDoctor)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.waiting,
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Patient queue',
-                          style: Theme.of(context).textTheme.titleLarge),
-                    ),
-                    FilledButton(
-                      onPressed: clinic.queueEnabled &&
-                              clinic.isWithinConsultationHours &&
-                              visits.any((v) => v.status == VisitStatus.waiting)
-                          ? () => callNext(clinic.id)
-                          : null,
-                      child: const Text('Call next'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (visits.isEmpty)
-                  const InfoCard(
-                      text:
-                          'No patients have booked tokens or been added as walk-ins yet.'),
-                ...visits.map((visit) => StaffVisitCard(
-                      visit: visit,
-                      isDoctor: isDoctor,
-                      clinic: clinic,
-                    )),
-                const SizedBox(height: 14),
-                OutlinedButton.icon(
-                  onPressed: () => addWalkIn(context, clinic.id),
-                  icon: const Icon(Icons.person_add_alt_1),
-                  label: const Text('Add walk-in patient (name only)'),
-                ),
-                if (isDoctor) ...[
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () => showClinicProfile(context, clinic),
-                    icon: const Icon(Icons.storefront_outlined),
-                    label: const Text('View clinic profile'),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                InfoCard(
-                    text: isDoctor
-                        ? 'Doctor access: manage queue, call patients and complete consultations. Actual prescriptions and medical records are not included in this demo.'
-                        : 'Receptionist access: add walk-in patients, assign tokens, call patients and mark consultation status. Prescribing and clinical record controls are not available to receptionists.'),
-              ],
-            ),
-          );
-        },
-      );
+                onPressed: () {
+                  clinic.queueEnabled = false;
+                  store.persistClinicSettings(clinic);
+                  store.notifyChanged();
+                  Navigator.pop(ctx);
+                  showMessage(
+                    context,
+                    'Queue paused. New online token bookings are now stopped.',
+                  );
+                },
+                icon: const Icon(Icons.pause_circle_outline, size: 18),
+                label: const Text('Pause Queue Now'),
+              )
+            else
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Understood'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void callNext(String clinicId) {
     final waiting = store
@@ -663,72 +3051,2546 @@ class _StaffDashboardState extends State<StaffDashboard> {
         .where((v) => v.status == VisitStatus.waiting)
         .toList();
     if (waiting.isNotEmpty) {
-      waiting.first.status = VisitStatus.called;
-      store.notifyChanged();
+      store.callVisit(waiting.first);
     }
   }
 
-  Future<void> addWalkIn(BuildContext context, String clinicId) async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add walk-in patient'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Patient name',
-            hintText: 'Only name is required',
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-              child: const Text('Assign token')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (name != null && name.trim().isNotEmpty) {
-      store.addWalkIn(name, clinicId);
+  Future<void> _allotWalkIn(String clinicId) async {
+    final name = _walkInNameController.text.trim();
+    if (name.isEmpty) {
+      showMessage(context, 'Enter the walk-in patient name.');
+      return;
+    }
+    try {
+      final visit = await store.addWalkIn(name, clinicId);
+      if (visit == null) return;
+      final assignedToken = visit.token;
+      _walkInNameController.clear();
+      showMessage(
+        context,
+        'Token #$assignedToken allotted to $name and added to the Live Queue.',
+      );
+    } catch (error) {
+      showMessage(context, 'Could not add walk-in: $error');
     }
   }
 
   void showClinicProfile(BuildContext context, Clinic clinic) {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(clinic.clinicName),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (clinic.profilePhoto.isNotEmpty)
-                NetworkPhoto(url: clinic.profilePhoto, height: 100),
-              if (clinic.clinicPhoto.isNotEmpty)
-                NetworkPhoto(url: clinic.clinicPhoto, height: 120),
-              Text(clinic.doctorName),
-              Text(clinic.speciality),
-              Text(clinic.address),
-              Text(clinic.phone),
-              Text(clinic.email),
-              Text(clinic.timings),
-            ],
+      builder: (ctx) => _StaffThemedPage(
+        child: AlertDialog(
+          title: Text(clinic.clinicName),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (clinic.clinicPhoto.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: NetworkPhoto(url: clinic.clinicPhoto, height: 120),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    _DoctorProfileAvatar(clinic: clinic, radius: 24),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            clinic.doctorName,
+                            style: const TextStyle(
+                              color: AppColors.darkNavy,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                          Text(
+                            clinic.speciality,
+                            style: const TextStyle(
+                              color: AppColors.secondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(clinic.address),
+                Text('Phone: ${clinic.phone}'),
+                Text('Email: ${clinic.email}'),
+                const SizedBox(height: 6),
+                Text(clinic.timings),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _logout() async {
+    await store.stopFirebaseSync();
+    await FirebaseBackend.instance.signOut();
+    store.staffRole = null;
+    store.staffEmail = null;
+    store.selectedClinicId = null;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const WebsiteEntry()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => _StaffThemedPage(
+    child: AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final role = store.staffRole ?? 'Doctor';
+        final isDoctor = role == 'Doctor';
+        final assignedId = store.selectedClinicId;
+        final clinic = assignedId == null ? null : store.clinicById(assignedId);
+        if (clinic == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Staff Portal')),
+            body: Center(
+              child: _PortalSurfaceCard(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('No clinic is linked to this account.'),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: _logout,
+                      child: const Text('Back to portal'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        final visits = store.visitsFor(clinic.id);
+        final waitingVisits = visits
+            .where((v) => v.status == VisitStatus.waiting)
+            .toList();
+        final calledVisits = visits
+            .where((v) => v.status == VisitStatus.called)
+            .toList();
+        final completedVisits = visits
+            .where((v) => v.status == VisitStatus.completed)
+            .toList();
+        final skippedVisits = visits
+            .where((v) => v.status == VisitStatus.skipped)
+            .toList();
+        final nextAvailableToken = store.nextToken[clinic.id] ?? 1;
+
+        // Keep active tab valid for the logged-in role
+        if (!isDoctor && _activeTab == _DashboardTab.myClinic) {
+          _activeTab = _DashboardTab.dashboard;
+        }
+        if (isDoctor && _activeTab == _DashboardTab.walkInEntry) {
+          _activeTab = _DashboardTab.dashboard;
+        }
+
+        final closingWarning = _computeClosingWarning(
+          clinic,
+          waitingVisits.length,
+        );
+        _maybeShowClosingPopup(clinic, isDoctor, closingWarning);
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 900;
+            final sidebar = _ExecutiveSidebar(
+              clinic: clinic,
+              isDoctor: isDoctor,
+              activeTab: _activeTab,
+              waitingCount: waitingVisits.length,
+              onSelectTab: (tab) {
+                setState(() => _activeTab = tab);
+                if (!isWide) Navigator.of(context).maybePop();
+              },
+              onLogout: _logout,
+            );
+
+            return Scaffold(
+              appBar: isWide
+                  ? null
+                  : AppBar(
+                      title: Text(
+                        isDoctor
+                            ? 'Doctor Dashboard'
+                            : 'Receptionist Dashboard',
+                      ),
+                      actions: [
+                        _NotificationBellButton(
+                          hasAlert: closingWarning != null,
+                          onPressed: () {
+                            if (closingWarning != null) {
+                              _openClosingWarningDialog(
+                                clinic,
+                                isDoctor,
+                                closingWarning,
+                              );
+                            } else {
+                              showMessage(
+                                context,
+                                'No urgent queue warnings right now.',
+                              );
+                            }
+                          },
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: _DoctorProfileAvatar(
+                            clinic: clinic,
+                            radius: 16,
+                          ),
+                        ),
+                      ],
+                    ),
+              drawer: isWide ? null : Drawer(child: sidebar),
+              body: Row(
+                children: [
+                  if (isWide) SizedBox(width: 244, child: sidebar),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        if (isWide)
+                          _TopWebsiteBar(
+                            title: _headerTitle(isDoctor),
+                            clinic: clinic,
+                            isDoctor: isDoctor,
+                            staffEmail: store.staffEmail ?? '',
+                            hasAlert: closingWarning != null,
+                            onBellPressed: () {
+                              if (closingWarning != null) {
+                                _openClosingWarningDialog(
+                                  clinic,
+                                  isDoctor,
+                                  closingWarning,
+                                );
+                              } else {
+                                showMessage(
+                                  context,
+                                  'No urgent queue warnings right now.',
+                                );
+                              }
+                            },
+                          ),
+                        Expanded(
+                          child: Container(
+                            color: AppColors.background,
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 1080,
+                                ),
+                                child: ListView(
+                                  padding: EdgeInsets.all(isWide ? 24 : 16),
+                                  children: [
+                                    if (closingWarning != null) ...[
+                                      _StaffBanner(
+                                        icon: Icons.warning_amber_rounded,
+                                        color: AppColors.waiting,
+                                        text:
+                                            '${closingWarning.sessionLabel} hours end in ${closingWarning.minutesLeft} min with ${closingWarning.waitingCount} patients waiting (~${closingWarning.estimatedNeededMinutes} min needed). Consider pausing the queue.',
+                                        action: isDoctor
+                                            ? FilledButton(
+                                                style: FilledButton.styleFrom(
+                                                  backgroundColor:
+                                                      AppColors.waiting,
+                                                ),
+                                                onPressed: () {
+                                                  clinic.queueEnabled = false;
+                                                  store.persistClinicSettings(
+                                                    clinic,
+                                                  );
+                                                  store.notifyChanged();
+                                                  showMessage(
+                                                    context,
+                                                    'Queue paused.',
+                                                  );
+                                                },
+                                                child: const Text(
+                                                  'Pause Queue',
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                      const SizedBox(height: 16),
+                                    ],
+                                    if (_activeTab == _DashboardTab.dashboard)
+                                      isDoctor
+                                          ? _buildDoctorDashboardHome(
+                                              clinic: clinic,
+                                              visits: visits,
+                                              waitingVisits: waitingVisits,
+                                              calledVisits: calledVisits,
+                                              completedVisits: completedVisits,
+                                            )
+                                          : _buildReceptionistDashboardHome(
+                                              clinic: clinic,
+                                              visits: visits,
+                                              waitingVisits: waitingVisits,
+                                              calledVisits: calledVisits,
+                                              nextAvailableToken:
+                                                  nextAvailableToken,
+                                            )
+                                    else if (_activeTab ==
+                                        _DashboardTab.tokenQueue)
+                                      _buildLiveQueuePage(
+                                        clinic: clinic,
+                                        isDoctor: isDoctor,
+                                        allVisits: visits,
+                                        waitingVisits: waitingVisits,
+                                        calledVisits: calledVisits,
+                                        completedVisits: completedVisits,
+                                        skippedVisits: skippedVisits,
+                                      )
+                                    else if (_activeTab ==
+                                        _DashboardTab.walkInEntry)
+                                      _buildWalkInDeskPage(
+                                        clinic: clinic,
+                                        isDoctor: isDoctor,
+                                        visits: visits,
+                                        calledVisits: calledVisits,
+                                        waitingVisits: waitingVisits,
+                                        nextAvailableToken: nextAvailableToken,
+                                      )
+                                    else if (_activeTab ==
+                                        _DashboardTab.myClinic)
+                                      _buildMyClinicPage(
+                                        context: context,
+                                        clinic: clinic,
+                                        visits: visits,
+                                      )
+                                    else if (_activeTab ==
+                                        _DashboardTab.prescriptions)
+                                      _buildPrescriptionPage(
+                                        clinic: clinic,
+                                        isDoctor: isDoctor,
+                                      )
+                                    else
+                                      _buildProfilePage(
+                                        clinic: clinic,
+                                        isDoctor: isDoctor,
+                                        staffEmail: store.staffEmail ?? '',
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
+
+  String _headerTitle(bool isDoctor) {
+    switch (_activeTab) {
+      case _DashboardTab.dashboard:
+        return isDoctor ? 'Doctor Dashboard' : 'Receptionist Dashboard';
+      case _DashboardTab.myClinic:
+        return 'My Clinic';
+      case _DashboardTab.tokenQueue:
+        return isDoctor ? 'Token Queue' : 'Manage Queue';
+      case _DashboardTab.walkInEntry:
+        return 'Walk-In Entry';
+      case _DashboardTab.prescriptions:
+        return 'Prescriptions';
+      case _DashboardTab.profile:
+        return 'Profile';
+    }
+  }
+
+  Future<void> _showAddPrescriptionDialog(Clinic clinic) async {
+    final patientName = TextEditingController();
+    final patientPhone = TextEditingController();
+    final prescriptionText = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add prescription'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: patientName,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Patient name *',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: patientPhone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Patient mobile number *',
+                    hintText: 'Include country code, e.g. +91',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: prescriptionText,
+                  minLines: 5,
+                  maxLines: 9,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Prescription / medicines and instructions *',
+                    hintText: 'Example:\nMedicine A – 1 tablet, twice daily\nMedicine B – once at night',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'))
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Save prescription'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true && mounted) {
+      if (patientName.text.trim().isEmpty ||
+          patientPhone.text.trim().isEmpty ||
+          prescriptionText.text.trim().isEmpty) {
+        showMessage(context, 'Enter the patient name, mobile number and prescription details.');
+      } else {
+        try {
+          await FirebaseBackend.instance.addPrescription(
+            clinicId: clinic.id,
+            patientName: patientName.text,
+            patientPhone: patientPhone.text,
+            prescriptionText: prescriptionText.text,
+          );
+          if (mounted) {
+            showMessage(context, 'Prescription saved.');
+            final sendChoice = await showDialog<String>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text('Prescription saved'),
+                content: const Text('Would you like to send it to the patient now?'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, 'later'),
+                    child: const Text('Later'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(dialogContext, 'sms'),
+                    icon: const Icon(Icons.sms_outlined),
+                    label: const Text('SMS'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.pop(dialogContext, 'whatsapp'),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: const Text('WhatsApp'),
+                  ),
+                ],
+              ),
+            );
+            if (sendChoice == 'whatsapp' || sendChoice == 'sms') {
+              await _sendPrescriptionToPatient({
+                'patientName': patientName.text.trim(),
+                'patientPhone': patientPhone.text.trim(),
+                'prescriptionText': prescriptionText.text.trim(),
+              }, whatsapp: sendChoice == 'whatsapp');
+            }
+          }
+        } catch (error) {
+          if (mounted) showMessage(context, 'Could not save prescription: $error');
+        }
+      }
+    }
+    patientName.dispose();
+    patientPhone.dispose();
+    prescriptionText.dispose();
+  }
+
+  Future<void> _sendPrescriptionToPatient(
+    Map<String, dynamic> record, {required bool whatsapp}) async {
+    final rawPhone = (record['patientPhone'] ?? '').toString();
+    final digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 10) {
+      if (mounted) showMessage(context, 'This prescription has no valid patient number.');
+      return;
+    }
+    final message = 'Prescription for ${record['patientName'] ?? 'Patient'}\n\n'
+        '${record['prescriptionText'] ?? ''}';
+    final Uri uri = whatsapp
+        ? Uri.parse('https://wa.me/$digits?text=${Uri.encodeComponent(message)}')
+        : Uri(scheme: 'sms', path: rawPhone, queryParameters: {'body': message});
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      showMessage(context, whatsapp
+          ? 'Could not open WhatsApp. Check that it is available on this device.'
+          : 'Could not open the SMS app on this device.');
+    }
+  }
+
+  Widget _buildPrescriptionPage({
+    required Clinic clinic,
+    required bool isDoctor,
+  }) {
+    if (!isDoctor) {
+      return _PortalSurfaceCard(
+        child: const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('Prescription access is available to the doctor only.'),
+        ),
+      );
+    }
+    return _PortalSurfaceCard(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: PageTitle('Prescriptions')),
+                FilledButton.icon(
+                  onPressed: () => _showAddPrescriptionDialog(clinic),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add prescription'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Save a patient name with the prescribed medicines and dosage instructions.',
+              style: TextStyle(color: AppColors.bodyText),
+            ),
+            const SizedBox(height: 18),
+            StreamBuilder<List<Map<String, dynamic>>>(
+              stream: FirebaseBackend.instance.watchPrescriptions(clinic.id),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Text('Could not load prescriptions: ${snapshot.error}');
+                }
+                if (!snapshot.hasData) {
+                  return const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                final records = snapshot.data!;
+                if (records.isEmpty) {
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Text('No prescriptions have been added yet.'),
+                  );
+                }
+                return Column(
+                  children: records.map((record) {
+                    final timestamp = record['createdAt'];
+                    final date = timestamp is Timestamp
+                        ? timestamp.toDate()
+                        : null;
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.person_outline, color: AppColors.secondary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${record['patientName'] ?? 'Patient'}',
+                                  style: const TextStyle(
+                                    color: AppColors.darkNavy,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (date != null)
+                                Text(
+                                  '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+                                  style: const TextStyle(color: AppColors.bodyText, fontSize: 12),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if ((record['patientPhone'] ?? '').toString().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text('Mobile: ${record['patientPhone']}',
+                                style: const TextStyle(color: AppColors.bodyText)),
+                          ],
+                          const SizedBox(height: 8),
+                          SelectableText('${record['prescriptionText'] ?? ''}'),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _sendPrescriptionToPatient(record, whatsapp: true),
+                                icon: const Icon(Icons.chat_outlined),
+                                label: const Text('WhatsApp'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => _sendPrescriptionToPatient(record, whatsapp: false),
+                                icon: const Icon(Icons.sms_outlined),
+                                label: const Text('SMS'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDoctorDashboardHome({
+    required Clinic clinic,
+    required List<Visit> visits,
+    required List<Visit> waitingVisits,
+    required List<Visit> calledVisits,
+    required List<Visit> completedVisits,
+  }) {
+    final activeVisit = calledVisits.isNotEmpty
+        ? calledVisits.first
+        : (waitingVisits.isNotEmpty ? waitingVisits.first : null);
+    final canCallNext =
+        clinic.queueEnabled &&
+        clinic.isWithinConsultationHours &&
+        waitingVisits.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DoctorHeroWelcomeBanner(clinic: clinic),
+        const SizedBox(height: 18),
+        _buildDoctorKpiGrid(
+          totalTokens: visits.length,
+          inQueueCount: waitingVisits.length,
+          completedCount: completedVisits.length,
+        ),
+        const SizedBox(height: 18),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final twoColumns = constraints.maxWidth >= 740;
+            final currentQueueCard = _PortalSurfaceCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Current Queue',
+                        style: TextStyle(
+                          color: AppColors.darkNavy,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(
+                          () => _activeTab = _DashboardTab.tokenQueue,
+                        ),
+                        child: const Text('View Live Queue'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (activeVisit == null)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'No patients currently waiting or in consultation.',
+                        style: TextStyle(color: AppColors.bodyText),
+                      ),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.background.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Token #${activeVisit.token}',
+                                  style: const TextStyle(
+                                    color: AppColors.darkNavy,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Patient: ${activeVisit.patientName}',
+                                  style: const TextStyle(
+                                    color: AppColors.bodyText,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              _StatusPill(
+                                label: _staffStatusLabel(activeVisit.status),
+                                color: _staffStatusColor(activeVisit.status),
+                              ),
+                              const SizedBox(height: 10),
+                              FilledButton(
+                                onPressed: canCallNext
+                                    ? () => callNext(clinic.id)
+                                    : null,
+                                child: const Text('Call Next'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            );
+
+            final clinicTimingCard = _PortalSurfaceCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Clinic Timing',
+                        style: TextStyle(
+                          color: AppColors.darkNavy,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      _StatusPill(
+                        label: clinic.queueEnabled ? 'Active' : 'Paused',
+                        color: clinic.queueEnabled
+                            ? AppColors.success
+                            : AppColors.waiting,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _TimingRow(label: 'Morning', value: clinic.morningTimings),
+                  const SizedBox(height: 8),
+                  _TimingRow(label: 'Evening', value: clinic.eveningTimings),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          clinic.queueEnabled
+                              ? 'Queue accepting tokens'
+                              : 'Queue paused',
+                          style: const TextStyle(
+                            color: AppColors.darkNavy,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Switch(
+                        value: clinic.queueEnabled,
+                        activeThumbColor: AppColors.primary,
+                        onChanged: (val) {
+                          clinic.queueEnabled = val;
+                          store.persistClinicSettings(clinic);
+                          store.notifyChanged();
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+
+            if (twoColumns) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: currentQueueCard),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 2, child: clinicTimingCard),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                currentQueueCard,
+                const SizedBox(height: 16),
+                clinicTimingCard,
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDoctorKpiGrid({
+    required int totalTokens,
+    required int inQueueCount,
+    required int completedCount,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 740
+          ? 3
+          : constraints.maxWidth >= 440
+          ? 2
+          : 1;
+      const spacing = 12.0;
+      final cardWidth =
+          (constraints.maxWidth - (spacing * (columns - 1))) / columns;
+
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          _DashboardKpiCard(
+            width: cardWidth,
+            label: "Today's Tokens",
+            value: '$totalTokens',
+            icon: Icons.people_outline,
+            color: AppColors.secondary,
+          ),
+          _DashboardKpiCard(
+            width: cardWidth,
+            label: 'In Queue',
+            value: '$inQueueCount',
+            icon: Icons.hourglass_bottom_rounded,
+            color: AppColors.primary,
+          ),
+          _DashboardKpiCard(
+            width: cardWidth,
+            label: 'Completed',
+            value: '$completedCount',
+            icon: Icons.check_circle_outline,
+            color: AppColors.success,
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _buildReceptionistDashboardHome({
+    required Clinic clinic,
+    required List<Visit> visits,
+    required List<Visit> waitingVisits,
+    required List<Visit> calledVisits,
+    required int nextAvailableToken,
+  }) {
+    final previewVisits = [...calledVisits, ...waitingVisits].take(4).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PortalSurfaceCard(
+          padding: const EdgeInsets.all(18),
+          child: Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Assigned Clinic',
+                    style: TextStyle(
+                      color: AppColors.bodyText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    clinic.clinicName,
+                    style: const TextStyle(
+                      color: AppColors.darkNavy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _StatusPill(
+                    label: clinic.queueEnabled
+                        ? 'Queue Active'
+                        : 'Queue Paused',
+                    color: clinic.queueEnabled
+                        ? AppColors.success
+                        : AppColors.waiting,
+                  ),
+                  FilledButton.icon(
+                    onPressed: () =>
+                        setState(() => _activeTab = _DashboardTab.walkInEntry),
+                    icon: const Icon(Icons.person_add_alt_1, size: 17),
+                    label: Text('Walk-In Entry (#$nextAvailableToken)'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final twoColumns = constraints.maxWidth >= 740;
+            final overviewCard = _PortalSurfaceCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Clinic Overview',
+                    style: TextStyle(
+                      color: AppColors.darkNavy,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: clinic.clinicPhoto.isNotEmpty
+                            ? SizedBox(
+                                width: 110,
+                                height: 92,
+                                child: NetworkPhoto(
+                                  url: clinic.clinicPhoto,
+                                  height: 92,
+                                ),
+                              )
+                            : Container(
+                                width: 110,
+                                height: 92,
+                                decoration: BoxDecoration(
+                                  color: AppColors.lavender.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.local_hospital_rounded,
+                                  color: AppColors.primary,
+                                  size: 38,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              clinic.doctorName,
+                              style: const TextStyle(
+                                color: AppColors.darkNavy,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              clinic.speciality,
+                              style: const TextStyle(
+                                color: AppColors.secondary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 15,
+                                  color: AppColors.bodyText,
+                                ),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    clinic.address,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.phone_outlined,
+                                  size: 15,
+                                  color: AppColors.bodyText,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  clinic.phone,
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+
+            final todaysQueueCard = _PortalSurfaceCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "Today's Queue",
+                        style: TextStyle(
+                          color: AppColors.darkNavy,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(
+                          () => _activeTab = _DashboardTab.tokenQueue,
+                        ),
+                        child: Text('Manage (${visits.length})'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (previewVisits.isEmpty)
+                    const _StaffBanner(
+                      text:
+                          'No active tokens in queue yet. Walk-ins allotted from Walk-In Entry appear here.',
+                    )
+                  else
+                    ...previewVisits.map(
+                      (v) => Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.background.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              '#${v.token}',
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                v.patientName,
+                                style: const TextStyle(
+                                  color: AppColors.darkNavy,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            _StatusPill(
+                              label: _staffStatusLabel(v.status),
+                              color: _staffStatusColor(v.status),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+
+            if (twoColumns) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: overviewCard),
+                  const SizedBox(width: 16),
+                  Expanded(child: todaysQueueCard),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                overviewCard,
+                const SizedBox(height: 16),
+                todaysQueueCard,
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLiveQueuePage({
+    required Clinic clinic,
+    required bool isDoctor,
+    required List<Visit> allVisits,
+    required List<Visit> waitingVisits,
+    required List<Visit> calledVisits,
+    required List<Visit> completedVisits,
+    required List<Visit> skippedVisits,
+  }) {
+    final query = _searchController.text.trim().toLowerCase();
+    final filtered = allVisits.where((v) {
+      final matchesFilter = switch (_filter) {
+        _QueueFilter.all => true,
+        _QueueFilter.waiting => v.status == VisitStatus.waiting,
+        _QueueFilter.called => v.status == VisitStatus.called,
+        _QueueFilter.completed => v.status == VisitStatus.completed,
+        _QueueFilter.skipped => v.status == VisitStatus.skipped,
+      };
+      if (!matchesFilter) return false;
+      if (query.isEmpty) return true;
+      return v.patientName.toLowerCase().contains(query) ||
+          v.token.toString().contains(query);
+    }).toList();
+
+    final canCallNext =
+        clinic.queueEnabled &&
+        clinic.isWithinConsultationHours &&
+        waitingVisits.isNotEmpty;
+
+    return _PortalSurfaceCard(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isDoctor ? 'Live Token Queue' : 'Manage Live Queue',
+                    style: const TextStyle(
+                      color: AppColors.darkNavy,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isDoctor
+                        ? 'Incoming online bookings and walk-in tokens allotted by the receptionist.'
+                        : 'Live incoming queue. Mark absent patients to discard their token.',
+                    style: const TextStyle(
+                      color: AppColors.bodyText,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 240,
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Search token # or name',
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        isDense: true,
+                        suffixIcon: query.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.clear, size: 17),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() {});
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
+                  if (isDoctor)
+                    FilledButton.icon(
+                      onPressed: canCallNext ? () => callNext(clinic.id) : null,
+                      icon: const Icon(Icons.campaign_outlined, size: 18),
+                      label: const Text('Call Next'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _FilterChipButton(
+                label: 'All (${allVisits.length})',
+                selected: _filter == _QueueFilter.all,
+                onTap: () => setState(() => _filter = _QueueFilter.all),
+              ),
+              _FilterChipButton(
+                label: 'Waiting (${waitingVisits.length})',
+                selected: _filter == _QueueFilter.waiting,
+                onTap: () => setState(() => _filter = _QueueFilter.waiting),
+              ),
+              _FilterChipButton(
+                label: 'In Consultation (${calledVisits.length})',
+                selected: _filter == _QueueFilter.called,
+                onTap: () => setState(() => _filter = _QueueFilter.called),
+              ),
+              _FilterChipButton(
+                label: 'Completed (${completedVisits.length})',
+                selected: _filter == _QueueFilter.completed,
+                onTap: () => setState(() => _filter = _QueueFilter.completed),
+              ),
+              _FilterChipButton(
+                label: 'Absent / Discarded (${skippedVisits.length})',
+                selected: _filter == _QueueFilter.skipped,
+                onTap: () => setState(() => _filter = _QueueFilter.skipped),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (filtered.isEmpty)
+            _StaffBanner(
+              text: allVisits.isEmpty
+                  ? 'No incoming tokens yet. Patient portal bookings and receptionist walk-ins will appear here.'
+                  : 'No tokens match the selected filter.',
+            )
+          else
+            Column(
+              children: filtered
+                  .map(
+                    (visit) => StaffVisitCard(
+                      visit: visit,
+                      isDoctor: isDoctor,
+                      clinic: clinic,
+                    ),
+                  )
+                  .toList(),
+            ),
         ],
       ),
     );
   }
+
+  Widget _buildWalkInDeskPage({
+    required Clinic clinic,
+    required bool isDoctor,
+    required List<Visit> visits,
+    required List<Visit> calledVisits,
+    required List<Visit> waitingVisits,
+    required int nextAvailableToken,
+  }) {
+    final walkIns = visits.where((v) => !v.registeredPatient).toList();
+    final nowServing = calledVisits.isNotEmpty
+        ? '#${calledVisits.first.token}'
+        : 'None';
+    final nextOnline = waitingVisits
+        .where((v) => v.registeredPatient)
+        .map((v) => '#${v.token}')
+        .firstOrNull;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _PortalSurfaceCard(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Walk-In Token Desk',
+                style: TextStyle(
+                  color: AppColors.darkNavy,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Allot a sequential token number to a walk-in patient. Every token allotted here is added immediately to the Live Queue.',
+                style: TextStyle(color: AppColors.bodyText, fontSize: 13.5),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _StatusPill(
+                    icon: Icons.spatial_audio_off_outlined,
+                    label: 'Now Serving: $nowServing',
+                    color: AppColors.consultation,
+                  ),
+                  _StatusPill(
+                    icon: Icons.phone_android_outlined,
+                    label: 'Upcoming Online: ${nextOnline ?? 'None waiting'}',
+                    color: AppColors.waiting,
+                  ),
+                  _StatusPill(
+                    icon: Icons.confirmation_number_outlined,
+                    label: 'Walk-In Allots: #$nextAvailableToken',
+                    color: AppColors.primary,
+                  ),
+                  _StatusPill(
+                    icon: Icons.public_outlined,
+                    label: 'Next Online Booking: #${nextAvailableToken + 1}',
+                    color: AppColors.information,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final narrow = constraints.maxWidth < 560;
+                  final input = TextField(
+                    controller: _walkInNameController,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _allotWalkIn(clinic.id),
+                    decoration: InputDecoration(
+                      labelText: 'Walk-in patient full name',
+                      hintText: 'Token #$nextAvailableToken will be allotted',
+                      prefixIcon: const Icon(Icons.person_add_alt_1_outlined),
+                    ),
+                  );
+                  final button = FilledButton.icon(
+                    onPressed: () => _allotWalkIn(clinic.id),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: Text('Allot Token #$nextAvailableToken'),
+                  );
+
+                  if (narrow) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [input, const SizedBox(height: 10), button],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: input),
+                      const SizedBox(width: 12),
+                      button,
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        _PortalSurfaceCard(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Walk-In Entries Today (${walkIns.length})',
+                    style: const TextStyle(
+                      color: AppColors.darkNavy,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _activeTab = _DashboardTab.tokenQueue),
+                    child: const Text('Open Manage Queue'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (walkIns.isEmpty)
+                const _StaffBanner(
+                  text:
+                      'No walk-in tokens allotted yet. Enter a patient name above to add them to the live queue.',
+                )
+              else
+                ...walkIns.map(
+                  (visit) => StaffVisitCard(
+                    visit: visit,
+                    isDoctor: isDoctor,
+                    clinic: clinic,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _editAverageDuration(
+    BuildContext context,
+    Clinic clinic,
+    DemoStore store,
+  ) async {
+    final controller = TextEditingController(text: '${clinic.averageMinutes}');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Average consultation time'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Minutes per patient'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final minutes = int.tryParse(controller.text.trim());
+    controller.dispose();
+    if (saved != true || minutes == null || minutes < 1 || minutes > 240) {
+      return;
+    }
+    clinic.averageMinutes = minutes;
+    store.persistClinicSettings(clinic);
+    store.notifyChanged();
+  }
+
+  Future<void> _editConsultationTimings(
+    BuildContext context,
+    Clinic clinic,
+    DemoStore store,
+  ) async {
+    String periodOf(String value, String fallback) {
+      final explicit = RegExp(
+        r'\b(AM|PM)\b',
+        caseSensitive: false,
+      ).firstMatch(value)?.group(1);
+      if (explicit != null) return explicit.toUpperCase();
+      final minutes = parseClock(value);
+      return minutes == null
+          ? fallback
+          : minutes < 12 * 60
+          ? 'AM'
+          : 'PM';
+    }
+
+    String timeOf(String value) {
+      final cleaned = value
+          .replaceFirst(RegExp(r'\s*(AM|PM)\s*$', caseSensitive: false), '')
+          .trim();
+      // Normalise legacy 24-hour values accidentally stored with AM/PM.
+      final minutes = parseClock(value) ?? parseClock(cleaned);
+      if (minutes == null) return cleaned;
+      final rawHour = (minutes ~/ 60) % 12;
+      final hour = rawHour == 0 ? 12 : rawHour;
+      return '$hour:${(minutes % 60).toString().padLeft(2, '0')}';
+    }
+
+    final morningStart = TextEditingController(
+      text: timeOf(clinic.morningStart),
+    );
+    final morningEnd = TextEditingController(text: timeOf(clinic.morningEnd));
+    final eveningStart = TextEditingController(
+      text: timeOf(clinic.eveningStart),
+    );
+    final eveningEnd = TextEditingController(text: timeOf(clinic.eveningEnd));
+    var morningStartPeriod = periodOf(clinic.morningStart, 'AM');
+    var morningEndPeriod = periodOf(clinic.morningEnd, 'PM');
+    var eveningStartPeriod = periodOf(clinic.eveningStart, 'PM');
+    var eveningEndPeriod = periodOf(clinic.eveningEnd, 'PM');
+    String? validateEditTime(String? value, String period) =>
+        parseClock('${value?.trim() ?? ''} $period') == null
+        ? 'Enter a valid time'
+        : null;
+    var morningClosed = clinic.weeklySchedule.values.every(
+      (s) => s.morningStart == null,
+    );
+    var eveningClosed = clinic.weeklySchedule.values.every(
+      (s) => s.eveningStart == null,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Edit consultation timings'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Morning session closed'),
+                  value: morningClosed,
+                  onChanged: (v) => setDialogState(() => morningClosed = v),
+                ),
+                if (!morningClosed)
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: 190,
+                        child: _TimeInputField(
+                          controller: morningStart,
+                          label: 'Morning start',
+                          period: morningStartPeriod,
+                          onPeriodChanged: (value) =>
+                              setDialogState(() => morningStartPeriod = value),
+                          validator: (value) =>
+                              validateEditTime(value, morningStartPeriod),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 190,
+                        child: _TimeInputField(
+                          controller: morningEnd,
+                          label: 'Morning end',
+                          period: morningEndPeriod,
+                          onPeriodChanged: (value) =>
+                              setDialogState(() => morningEndPeriod = value),
+                          validator: (value) =>
+                              validateEditTime(value, morningEndPeriod),
+                        ),
+                      ),
+                    ],
+                  ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Evening session closed'),
+                  value: eveningClosed,
+                  onChanged: (v) => setDialogState(() => eveningClosed = v),
+                ),
+                if (!eveningClosed)
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(
+                        width: 190,
+                        child: _TimeInputField(
+                          controller: eveningStart,
+                          label: 'Evening start',
+                          period: eveningStartPeriod,
+                          onPeriodChanged: (value) =>
+                              setDialogState(() => eveningStartPeriod = value),
+                          validator: (value) =>
+                              validateEditTime(value, eveningStartPeriod),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 190,
+                        child: _TimeInputField(
+                          controller: eveningEnd,
+                          label: 'Evening end',
+                          period: eveningEndPeriod,
+                          onPeriodChanged: (value) =>
+                              setDialogState(() => eveningEndPeriod = value),
+                          validator: (value) =>
+                              validateEditTime(value, eveningEndPeriod),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      final ms = parseClock('${morningStart.text.trim()} $morningStartPeriod'),
+          me = parseClock('${morningEnd.text.trim()} $morningEndPeriod');
+      final es = parseClock('${eveningStart.text.trim()} $eveningStartPeriod'),
+          ee = parseClock('${eveningEnd.text.trim()} $eveningEndPeriod');
+      if ((!morningClosed && (ms == null || me == null || me <= ms)) ||
+          (!eveningClosed && (es == null || ee == null || ee == es))) {
+        showMessage(
+          context,
+          'Enter valid times and make each session start and end different.',
+        );
+      } else {
+        if (!morningClosed) {
+          clinic.morningStart =
+              '${morningStart.text.trim()} $morningStartPeriod';
+          clinic.morningEnd = '${morningEnd.text.trim()} $morningEndPeriod';
+        }
+        if (!eveningClosed) {
+          clinic.eveningStart =
+              '${eveningStart.text.trim()} $eveningStartPeriod';
+          clinic.eveningEnd = '${eveningEnd.text.trim()} $eveningEndPeriod';
+        }
+        clinic.weeklySchedule
+          ..clear()
+          ..addAll({
+            for (var day = 1; day <= 7; day++)
+              day: ClinicDaySchedule(
+                morningStart: morningClosed ? null : clinic.morningStart,
+                morningEnd: morningClosed ? null : clinic.morningEnd,
+                eveningStart: eveningClosed ? null : clinic.eveningStart,
+                eveningEnd: eveningClosed ? null : clinic.eveningEnd,
+              ),
+          });
+        store.persistClinicSettings(clinic);
+        store.notifyChanged();
+      }
+    }
+    morningStart.dispose();
+    morningEnd.dispose();
+    eveningStart.dispose();
+    eveningEnd.dispose();
+  }
+
+  Widget _buildMyClinicPage({
+    required BuildContext context,
+    required Clinic clinic,
+    required List<Visit> visits,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _PortalSurfaceCard(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _DoctorProfileAvatar(clinic: clinic, radius: 26),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        clinic.clinicName,
+                        style: const TextStyle(
+                          color: AppColors.darkNavy,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${clinic.doctorName} • ${clinic.speciality}',
+                        style: const TextStyle(
+                          color: AppColors.secondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => showClinicProfile(context, clinic),
+                  icon: const Icon(Icons.storefront_outlined, size: 17),
+                  label: const Text('Clinic Preview'),
+                ),
+              ],
+            ),
+            const Divider(height: 26),
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              children: [
+                _DetailItem(label: 'Address', value: clinic.address),
+                _DetailItem(label: 'Contact Number', value: clinic.phone),
+                _DetailItem(label: 'Email', value: clinic.email),
+                _DetailItem(label: 'Timings', value: clinic.timings),
+                _DetailItem(
+                  label: 'Average consultation',
+                  value: '${clinic.averageMinutes} min per patient',
+                ),
+                _DetailItem(
+                  label: 'Estimated fees',
+                  value: clinic.minimumEstimatedFee > 0 || clinic.maximumEstimatedFee > 0
+                      ? '₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}'
+                      : 'Not set',
+                ),
+                _DetailItem(
+                  label: 'Total Visits Today',
+                  value: '${visits.length}',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      _PortalSurfaceCard(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Receptionist Link & Queue Control',
+              style: TextStyle(
+                color: AppColors.darkNavy,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.lavender.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.secondary),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Receptionist Invitation Code',
+                          style: TextStyle(
+                            color: AppColors.darkNavy,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          clinic.inviteCode,
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 3.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: clinic.inviteCode));
+                      showMessage(
+                        context,
+                        'Invitation code copied: ${clinic.inviteCode}',
+                      );
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy Code'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _editConsultationTimings(context, clinic, store),
+                  icon: const Icon(Icons.edit_calendar_outlined),
+                  label: const Text('Edit consultation timings'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _editAverageDuration(context, clinic, store),
+                  icon: const Icon(Icons.timer_outlined),
+                  label: Text('Average: ${clinic.averageMinutes} min'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: AppColors.primary,
+              title: const Text(
+                'Clinic queue is active',
+                style: TextStyle(
+                  color: AppColors.darkNavy,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                clinic.isWithinConsultationHours
+                    ? 'Current time is within listed consultation hours.'
+                    : 'Current time is outside listed consultation hours.',
+              ),
+              value: clinic.queueEnabled,
+              onChanged: (val) {
+                clinic.queueEnabled = val;
+                store.persistClinicSettings(clinic);
+                store.notifyChanged();
+              },
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildProfilePage({
+    required Clinic clinic,
+    required bool isDoctor,
+    required String staffEmail,
+  }) => _PortalSurfaceCard(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _DoctorProfileAvatar(clinic: clinic, radius: 34),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isDoctor ? clinic.doctorName : 'Clinic Receptionist',
+                    style: const TextStyle(
+                      color: AppColors.darkNavy,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isDoctor
+                        ? '${clinic.speciality} • ${clinic.clinicName}'
+                        : 'Linked to ${clinic.clinicName} (${clinic.doctorName})',
+                    style: const TextStyle(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const Divider(height: 28),
+        Wrap(
+          spacing: 24,
+          runSpacing: 14,
+          children: [
+            _DetailItem(
+              label: 'Account Email',
+              value: staffEmail.isNotEmpty ? staffEmail : clinic.email,
+            ),
+            _DetailItem(
+              label: 'Role',
+              value: isDoctor ? 'Doctor' : 'Receptionist',
+            ),
+            _DetailItem(label: 'Clinic', value: clinic.clinicName),
+            _DetailItem(label: 'Contact Number', value: clinic.phone),
+            _DetailItem(label: 'Address', value: clinic.address),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _ExecutiveSidebar extends StatelessWidget {
+  const _ExecutiveSidebar({
+    required this.clinic,
+    required this.isDoctor,
+    required this.activeTab,
+    required this.waitingCount,
+    required this.onSelectTab,
+    required this.onLogout,
+  });
+
+  final Clinic clinic;
+  final bool isDoctor;
+  final _DashboardTab activeTab;
+  final int waitingCount;
+  final ValueChanged<_DashboardTab> onSelectTab;
+  final VoidCallback onLogout;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        colors: [AppColors.darkNavy, AppColors.primary],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ),
+    ),
+    child: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 22, 20, 18),
+            child: _ClinicBrandMark(darkBackground: true),
+          ),
+          Divider(color: AppColors.lavender.withValues(alpha: 0.18), height: 1),
+          const SizedBox(height: 12),
+          _SidebarNavItem(
+            icon: Icons.dashboard_outlined,
+            label: 'Dashboard',
+            selected: activeTab == _DashboardTab.dashboard,
+            onTap: () => onSelectTab(_DashboardTab.dashboard),
+          ),
+          if (isDoctor)
+            _SidebarNavItem(
+              icon: Icons.local_hospital_outlined,
+              label: 'My Clinic',
+              selected: activeTab == _DashboardTab.myClinic,
+              onTap: () => onSelectTab(_DashboardTab.myClinic),
+            ),
+          if (isDoctor)
+            _SidebarNavItem(
+              icon: Icons.description_outlined,
+              label: 'Prescriptions',
+              selected: activeTab == _DashboardTab.prescriptions,
+              onTap: () => onSelectTab(_DashboardTab.prescriptions),
+            ),
+          _SidebarNavItem(
+            icon: Icons.confirmation_number_outlined,
+            label: isDoctor ? 'Token Queue' : 'Manage Queue',
+            badge: waitingCount > 0 ? '$waitingCount' : null,
+            selected: activeTab == _DashboardTab.tokenQueue,
+            onTap: () => onSelectTab(_DashboardTab.tokenQueue),
+          ),
+          if (!isDoctor)
+            _SidebarNavItem(
+              icon: Icons.person_add_alt_1_outlined,
+              label: 'Walk-In Entry',
+              selected: activeTab == _DashboardTab.walkInEntry,
+              onTap: () => onSelectTab(_DashboardTab.walkInEntry),
+            ),
+          _SidebarNavItem(
+            icon: Icons.person_outline,
+            label: 'Profile',
+            selected: activeTab == _DashboardTab.profile,
+            onTap: () => onSelectTab(_DashboardTab.profile),
+          ),
+          const Spacer(),
+          Divider(color: AppColors.lavender.withValues(alpha: 0.18), height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: clinic.queueEnabled
+                              ? AppColors.success
+                              : AppColors.waiting,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          clinic.queueEnabled ? 'Queue Active' : 'Queue Paused',
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _SidebarNavItem(
+                  icon: Icons.logout,
+                  label: 'Logout',
+                  selected: false,
+                  onTap: onLogout,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _TopWebsiteBar extends StatelessWidget {
+  const _TopWebsiteBar({
+    required this.title,
+    required this.clinic,
+    required this.isDoctor,
+    required this.staffEmail,
+    required this.hasAlert,
+    required this.onBellPressed,
+  });
+
+  final String title;
+  final Clinic clinic;
+  final bool isDoctor;
+  final String staffEmail;
+  final bool hasAlert;
+  final VoidCallback onBellPressed;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 66,
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    decoration: const BoxDecoration(
+      color: AppColors.white,
+      border: Border(bottom: BorderSide(color: AppColors.border)),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.darkNavy,
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        _DoctorProfileAvatar(clinic: clinic, radius: 18),
+        const SizedBox(width: 10),
+        Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isDoctor ? clinic.doctorName : 'Reception Desk',
+              style: const TextStyle(
+                color: AppColors.darkNavy,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+            Text(
+              isDoctor
+                  ? clinic.speciality
+                  : (staffEmail.isNotEmpty ? staffEmail : 'Receptionist'),
+              style: const TextStyle(color: AppColors.bodyText, fontSize: 11.5),
+            ),
+          ],
+        ),
+        const SizedBox(width: 14),
+        _NotificationBellButton(hasAlert: hasAlert, onPressed: onBellPressed),
+      ],
+    ),
+  );
+}
+
+class _NotificationBellButton extends StatelessWidget {
+  const _NotificationBellButton({
+    required this.hasAlert,
+    required this.onPressed,
+  });
+
+  final bool hasAlert;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      IconButton(
+        tooltip: 'Queue alerts',
+        onPressed: onPressed,
+        icon: const Icon(
+          Icons.notifications_outlined,
+          color: AppColors.darkNavy,
+        ),
+      ),
+      if (hasAlert)
+        Positioned(
+          right: 10,
+          top: 10,
+          child: Container(
+            width: 9,
+            height: 9,
+            decoration: const BoxDecoration(
+              color: AppColors.waiting,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+class _DoctorHeroWelcomeBanner extends StatelessWidget {
+  const _DoctorHeroWelcomeBanner({required this.clinic});
+  final Clinic clinic;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: [AppColors.white, AppColors.lavender.withValues(alpha: 0.65)],
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+      ),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AppColors.border),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.darkNavy.withValues(alpha: 0.045),
+          blurRadius: 14,
+          offset: const Offset(0, 4),
+        ),
+      ],
+    ),
+    padding: const EdgeInsets.all(22),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Welcome, ${clinic.doctorName}',
+                style: const TextStyle(
+                  color: AppColors.darkNavy,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Manage your clinic and patients efficiently.',
+                style: TextStyle(color: AppColors.bodyText, fontSize: 14),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _StatusPill(
+                    icon: Icons.local_hospital_outlined,
+                    label: clinic.clinicName,
+                    color: AppColors.primary,
+                  ),
+                  _StatusPill(
+                    label: clinic.isWithinConsultationHours
+                        ? 'Within Consultation Hours'
+                        : 'Outside Consultation Hours',
+                    color: clinic.isWithinConsultationHours
+                        ? AppColors.success
+                        : AppColors.waiting,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 16),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: clinic.clinicPhoto.isNotEmpty
+              ? SizedBox(
+                  width: 170,
+                  height: 105,
+                  child: NetworkPhoto(url: clinic.clinicPhoto, height: 105),
+                )
+              : Container(
+                  width: 150,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.local_hospital_rounded,
+                        color: AppColors.primary,
+                        size: 36,
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Clinic Ready',
+                        style: TextStyle(
+                          color: AppColors.darkNavy,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _DashboardKpiCard extends StatelessWidget {
+  const _DashboardKpiCard({
+    required this.width,
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  final double width;
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: _PortalSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.13),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.bodyText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: AppColors.darkNavy,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _TimingRow extends StatelessWidget {
+  const _TimingRow({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(
+        Icons.calendar_today_outlined,
+        size: 15,
+        color: AppColors.secondary,
+      ),
+      const SizedBox(width: 8),
+      Text(
+        '$label: ',
+        style: const TextStyle(
+          color: AppColors.darkNavy,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+        ),
+      ),
+      Expanded(
+        child: Text(
+          value,
+          style: const TextStyle(color: AppColors.bodyText, fontSize: 13),
+        ),
+      ),
+    ],
+  );
+}
+
+class _SidebarNavItem extends StatelessWidget {
+  const _SidebarNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badge,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    child: Material(
+      color: selected ? AppColors.secondary : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 19,
+                color: selected ? AppColors.white : AppColors.lavender,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? AppColors.white : AppColors.lavender,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+              if (badge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badge!,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _FilterChipButton extends StatelessWidget {
+  const _FilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(999),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: selected
+            ? AppColors.primary
+            : AppColors.background.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: selected ? AppColors.primary : AppColors.border,
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: selected ? AppColors.white : AppColors.darkNavy,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+}
+
+class _DetailItem extends StatelessWidget {
+  const _DetailItem({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 260,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.bodyText,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: const TextStyle(
+            color: AppColors.darkNavy,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class StaffVisitCard extends StatelessWidget {
@@ -738,87 +5600,226 @@ class StaffVisitCard extends StatelessWidget {
     required this.isDoctor,
     required this.clinic,
   });
+
   final Visit visit;
   final bool isDoctor;
   final Clinic clinic;
 
+  void _completeConsultation(DemoStore store) => store.completeVisit(visit);
+
+  void _showPatientHistory(BuildContext context, DemoStore store) {
+    final history = store.patientHistoryForClinic(
+      email: visit.patientEmail,
+      clinicId: clinic.id,
+    );
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('${visit.patientName} • Visit history'),
+        content: SizedBox(
+          width: 520,
+          child: history.isEmpty
+              ? const Text('No completed visits are recorded for this patient.')
+              : ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: history.length,
+                  separatorBuilder: (_, _) => const Divider(),
+                  itemBuilder: (context, index) {
+                    final previousVisit = history[index];
+                    final visitDate =
+                        previousVisit.completedAt ?? previousVisit.createdAt;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Visited ${MaterialLocalizations.of(context).formatMediumDate(visitDate)} • Token #${previousVisit.token}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = DemoStore.instance;
-    return Card(
+    final statusColor = _staffStatusColor(visit.status);
+    final statusText = _staffStatusLabel(visit.status);
+
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(13),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(child: Text('${visit.token}')),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: visit.status == VisitStatus.called
+            ? AppColors.lavender.withValues(alpha: 0.22)
+            : AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: visit.status == VisitStatus.called
+              ? AppColors.secondary
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      '#${visit.token}',
+                      style: TextStyle(
+                        color: statusColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(visit.patientName,
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text(visit.registeredPatient
-                          ? 'App patient'
-                          : 'Walk-in patient • name-only record'),
+                      Text(
+                        visit.patientName,
+                        style: const TextStyle(
+                          color: AppColors.darkNavy,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        visit.registeredPatient
+                            ? 'Online portal booking'
+                            : 'Walk-in patient • name-only record',
+                        style: const TextStyle(
+                          color: AppColors.bodyText,
+                          fontSize: 12.5,
+                        ),
+                      ),
                     ],
                   ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (visit.status == VisitStatus.waiting)
+                    _StatusPill(
+                      icon: Icons.schedule,
+                      label: 'Est. ${store.estimatedWait(visit)} min',
+                      color: AppColors.bodyText,
+                    ),
+                  _StatusPill(label: statusText, color: statusColor),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (visit.status == VisitStatus.waiting)
+                OutlinedButton.icon(
+                  onPressed: () => store.callVisit(visit),
+                  icon: const Icon(Icons.campaign_outlined, size: 16),
+                  label: const Text('Call patient'),
                 ),
-                Chip(
-                  label: Text(statusLabel(visit.status)),
-                  labelStyle: TextStyle(color: statusColour(visit.status)),
+              if (visit.status == VisitStatus.called)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                  ),
+                  onPressed: () => _completeConsultation(store),
+                  icon: const Icon(Icons.check, size: 16),
+                  label: const Text('Mark consultation completed'),
                 ),
-              ],
-            ),
-            if (visit.status == VisitStatus.waiting)
-              Text('Estimated waiting time: ${store.estimatedWait(visit)} min'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                if (visit.status == VisitStatus.waiting)
-                  OutlinedButton(
-                    onPressed: () {
-                      visit.status = VisitStatus.called;
-                      store.notifyChanged();
-                    },
-                    child: const Text('Call patient'),
+              if (isDoctor && visit.patientEmail.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: () => _showPatientHistory(context, store),
+                  icon: const Icon(Icons.history, size: 16),
+                  label: const Text('Patient history'),
+                ),
+              if (visit.status == VisitStatus.waiting ||
+                  visit.status == VisitStatus.called)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.cancelled,
+                    side: BorderSide(
+                      color: AppColors.cancelled.withValues(alpha: 0.45),
+                    ),
                   ),
-                if (visit.status == VisitStatus.called)
-                  FilledButton(
-                    onPressed: () {
-                      visit.status = VisitStatus.completed;
-                      store.notifyChanged();
-                    },
-                    child: const Text('Mark consultation completed'),
+                  onPressed: () {
+                    visit.status = VisitStatus.skipped;
+                    FirebaseBackend.instance.updateVisitStatus(
+                      clinicId: visit.clinicId,
+                      visitId: visit.id,
+                      status: 'skipped',
+                    );
+                    store.notifyChanged();
+                  },
+                  icon: const Icon(Icons.person_off_outlined, size: 16),
+                  label: Text(
+                    isDoctor ? 'Mark absent' : 'Mark absent (discard)',
                   ),
-                if (visit.status == VisitStatus.waiting ||
-                    visit.status == VisitStatus.called)
-                  TextButton(
-                    onPressed: () {
-                      visit.status = VisitStatus.skipped;
-                      store.notifyChanged();
-                    },
-                    child: const Text('Mark skipped'),
+                ),
+              if (visit.status == VisitStatus.skipped)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    visit.status = VisitStatus.waiting;
+                    FirebaseBackend.instance.updateVisitStatus(
+                      clinicId: visit.clinicId,
+                      visitId: visit.id,
+                      status: 'waiting',
+                    );
+                    store.notifyChanged();
+                  },
+                  icon: const Icon(Icons.undo, size: 16),
+                  label: const Text('Rejoin queue'),
+                ),
+              if (isDoctor && visit.status == VisitStatus.completed)
+                const Text(
+                  'Consultation completed.',
+                  style: TextStyle(
+                    color: AppColors.success,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
-                if (visit.status == VisitStatus.skipped)
-                  TextButton(
-                    onPressed: () {
-                      visit.status = VisitStatus.waiting;
-                      store.notifyChanged();
-                    },
-                    child: const Text('Rejoin queue'),
-                  ),
-              ],
-            ),
-            if (isDoctor && visit.status == VisitStatus.completed)
-              const Text('Doctor: consultation marked complete.'),
-          ],
-        ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

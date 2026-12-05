@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "559982833947",
+    "project_id": "avishkar1",
+    "storage_bucket": "avishkar1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:559982833947:android:f2fb77cc32f3713dba63be",
+        "android_client_info": {
+          "package_name": "com.example.swasthnic"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEIUAnW-2MNELr0LyYuKc7HNb0iuRwaKo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

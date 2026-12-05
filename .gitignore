@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Firebase Cloud Functions
+/functions/node_modules/
+/functions/.env.*
+/functions/.secret.local
+/functions/lib/
