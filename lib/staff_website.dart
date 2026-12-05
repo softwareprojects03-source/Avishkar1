@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'firebase_backend.dart';
 import 'patient_app.dart';
@@ -300,8 +302,8 @@ class _StaffThemedPage extends StatelessWidget {
       Theme(data: _buildStaffTheme(context), child: child);
 }
 
-class _SwasthnicBrandLogo extends StatelessWidget {
-  const _SwasthnicBrandLogo({this.darkBackground = true});
+class _ClinicBrandMark extends StatelessWidget {
+  const _ClinicBrandMark({this.darkBackground = true});
   final bool darkBackground;
 
   @override
@@ -327,19 +329,9 @@ class _SwasthnicBrandLogo extends StatelessWidget {
           ],
         ),
         child: const Icon(
-          Icons.favorite_rounded,
+          Icons.health_and_safety_rounded,
           color: AppColors.white,
           size: 20,
-        ),
-      ),
-      const SizedBox(width: 11),
-      Text(
-        'SWASTHNIC',
-        style: TextStyle(
-          color: darkBackground ? AppColors.white : AppColors.darkNavy,
-          fontWeight: FontWeight.w800,
-          fontSize: 18,
-          letterSpacing: 0.9,
         ),
       ),
     ],
@@ -532,55 +524,91 @@ class WebsiteEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _StaffThemedPage(
     child: Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 650),
-            child: _PortalSurfaceCard(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Choose account type',
-                    style: TextStyle(
-                      color: AppColors.darkNavy,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w700,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 760;
+                  final brand = _ClinicBrandPanel(
+                    compact: compact,
+                    icon: Icons.health_and_safety_rounded,
+                    title: 'Smart Clinic',
+                    subtitle: 'Your Health,\nOur Priority',
+                    showStethoscope: true,
+                  );
+                  final chooser = _PortalSurfaceCard(
+                    padding: EdgeInsets.all(compact ? 22 : 38),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Choose Account Type',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.darkNavy,
+                            fontSize: 27,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Select how you want to proceed',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.bodyText,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        _AccountTypeButton(
+                          icon: Icons.medical_services_rounded,
+                          title: 'Doctor',
+                          primary: true,
+                          onTap: () => _openOptions(context, 'Doctor'),
+                        ),
+                        const SizedBox(height: 14),
+                        _AccountTypeButton(
+                          icon: Icons.support_agent_rounded,
+                          title: 'Receptionist',
+                          onTap: () => _openOptions(context, 'Receptionist'),
+                        ),
+                        const SizedBox(height: 14),
+                        _AccountTypeButton(
+                          icon: Icons.person_rounded,
+                          title: 'Patient',
+                          onTap: () => _openOptions(context, 'Patient'),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Select how you use Swasthnic.',
-                    style: TextStyle(color: AppColors.bodyText),
-                  ),
-                  const SizedBox(height: 22),
-                  _RoleChoiceTile(
-                    icon: Icons.medical_services_outlined,
-                    title: 'Doctor',
-                    subtitle: 'Manage your clinic and consultation queue.',
-                    isPrimary: true,
-                    onTap: () => _openOptions(context, 'Doctor'),
-                  ),
-                  const SizedBox(height: 12),
-                  _RoleChoiceTile(
-                    icon: Icons.support_agent,
-                    title: 'Receptionist',
-                    subtitle: 'Join a clinic and manage its patient queue.',
-                    isPrimary: false,
-                    onTap: () => _openOptions(context, 'Receptionist'),
-                  ),
-                  const SizedBox(height: 12),
-                  _RoleChoiceTile(
-                    icon: Icons.person_outline,
-                    title: 'Patient',
-                    subtitle: 'Find doctors, book tokens, and track visits.',
-                    isPrimary: false,
-                    onTap: () => _openOptions(context, 'Patient'),
-                  ),
-                ],
+                  );
+
+                  if (compact) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: 220, child: brand),
+                        const SizedBox(height: 14),
+                        chooser,
+                      ],
+                    );
+                  }
+                  return SizedBox(
+                    height: 610,
+                    child: Row(
+                      children: [
+                        Expanded(flex: 5, child: brand),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 6, child: chooser),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -611,56 +639,496 @@ class WebsiteAccountOptionsPage extends StatelessWidget {
     _ => const PatientSignupPage(),
   };
 
+  IconData get _roleIcon => switch (role) {
+    'Doctor' => Icons.medical_services_rounded,
+    'Receptionist' => Icons.support_agent_rounded,
+    _ => Icons.person_rounded,
+  };
+
+  String get _roleDescription => switch (role) {
+    'Doctor' => 'Manage your clinic and care for your patients.',
+    'Receptionist' => 'Manage appointments and support your clinic team.',
+    _ => 'Find doctors, book tokens and follow your visit.',
+  };
+
   @override
   Widget build(BuildContext context) => _StaffThemedPage(
     child: Scaffold(
-      appBar: AppBar(title: Text('$role account')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: _PortalSurfaceCard(
-              padding: const EdgeInsets.all(28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$role access',
-                    style: const TextStyle(
-                      color: AppColors.darkNavy,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 760;
+                  final brand = _ClinicBrandPanel(
+                    compact: compact,
+                    icon: _roleIcon,
+                    title: 'Smart Clinic',
+                    subtitle: _roleDescription,
+                    role: role,
+                  );
+                  final access = _PortalSurfaceCard(
+                    padding: EdgeInsets.all(compact ? 22 : 42),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: IconButton(
+                            tooltip: 'Back to account types',
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            color: AppColors.primary,
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.background,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: const BorderSide(color: AppColors.lavender),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: compact
+                              ? Alignment.center
+                              : Alignment.centerLeft,
+                          child: Container(
+                            width: 76,
+                            height: 76,
+                            decoration: BoxDecoration(
+                              color: AppColors.lavender.withValues(alpha: .55),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              _roleIcon,
+                              size: 42,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Text(
+                          '$role Access',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.darkNavy,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Choose an option to continue.',
+                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          style: const TextStyle(
+                            color: AppColors.bodyText,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        _AccessActionButton(
+                          icon: Icons.login_rounded,
+                          title: 'Login',
+                          primary: true,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => _loginPage()),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _AccessActionButton(
+                          icon: Icons.person_add_alt_1_rounded,
+                          title: 'Create a New Account',
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => _createPage()),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Choose an option to continue.',
-                    style: TextStyle(color: AppColors.bodyText),
-                  ),
-                  const SizedBox(height: 22),
-                  FilledButton.icon(
-                    icon: const Icon(Icons.login),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => _loginPage()),
+                  );
+
+                  if (compact) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: 210, child: brand),
+                        const SizedBox(height: 14),
+                        access,
+                      ],
+                    );
+                  }
+                  return SizedBox(
+                    height: 610,
+                    child: Row(
+                      children: [
+                        Expanded(flex: 5, child: brand),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 6, child: access),
+                      ],
                     ),
-                    label: const Text('Login'),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.person_add_alt_1_outlined),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => _createPage()),
-                    ),
-                    label: const Text('Create new profile'),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ClinicBrandPanel extends StatelessWidget {
+  const _ClinicBrandPanel({
+    required this.compact,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.role,
+    this.showStethoscope = false,
+  });
+
+  final bool compact;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? role;
+  final bool showStethoscope;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: EdgeInsets.all(compact ? 20 : 34),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xFF334BB5), AppColors.primary, Color(0xFF172B78)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(26),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.primary.withValues(alpha: .18),
+          blurRadius: 24,
+          offset: const Offset(0, 12),
+        ),
+      ],
+    ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          right: -22,
+          top: -28,
+          child: Icon(
+            Icons.add_rounded,
+            size: compact ? 90 : 130,
+            color: Colors.white.withValues(alpha: .08),
+          ),
+        ),
+        Positioned(
+          left: -28,
+          bottom: -35,
+          child: Icon(
+            Icons.medical_services_outlined,
+            size: compact ? 110 : 170,
+            color: Colors.white.withValues(alpha: .06),
+          ),
+        ),
+        Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: role == null
+              ? [
+                  Text(
+                    'Smart Clinic',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 27 : 38,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.6,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 12 : 18),
+                  Text(
+                    'Your Health, Our Priority',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .94),
+                      fontSize: compact ? 16 : 21,
+                      height: 1.4,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 18 : 28),
+                  Text(
+                    'Health  •  Care  •  Trust',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .86),
+                      fontSize: compact ? 13 : 15,
+                      letterSpacing: .8,
+                    ),
+                  ),
+                ]
+              : [
+                  Container(
+                    width: compact ? 66 : 94,
+                    height: compact ? 66 : 94,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .16),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .35),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: compact ? 38 : 56,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 10 : 18),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: compact ? 23 : 34,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.5,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .92),
+                      fontSize: compact ? 13 : 17,
+                      height: 1.45,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 10 : 28),
+                  Icon(
+                    Icons.monitor_heart_outlined,
+                    size: compact ? 34 : 52,
+                    color: Colors.white.withValues(alpha: .75),
+                  ),
+                  if (showStethoscope) ...[
+                    SizedBox(height: compact ? 8 : 12),
+                    SizedBox(
+                      width: compact ? 110 : 160,
+                      height: compact ? 48 : 66,
+                      child: CustomPaint(
+                        painter: _StethoscopePainter(
+                          color: Colors.white.withValues(alpha: .88),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!compact) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: 170,
+                      height: 1,
+                      color: Colors.white.withValues(alpha: .35),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Care starts with you',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .8),
+                        fontSize: 13,
+                        letterSpacing: .7,
+                      ),
+                    ),
+                  ],
+                ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _StethoscopePainter extends CustomPainter {
+  const _StethoscopePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scaleX = size.width / 160;
+    final scaleY = size.height / 66;
+    canvas.save();
+    canvas.scale(scaleX, scaleY);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final leftTube = Path()
+      ..moveTo(49, 7)
+      ..lineTo(49, 22)
+      ..cubicTo(49, 38, 59, 47, 74, 47)
+      ..cubicTo(89, 47, 99, 38, 99, 22)
+      ..lineTo(99, 14);
+    canvas.drawPath(leftTube, paint);
+
+    final rightTube = Path()
+      ..moveTo(61, 7)
+      ..lineTo(61, 19)
+      ..cubicTo(61, 28, 66, 33, 74, 33);
+    canvas.drawPath(rightTube, paint);
+
+    canvas.drawLine(const Offset(45, 5), const Offset(53, 5), paint);
+    canvas.drawLine(const Offset(57, 5), const Offset(65, 5), paint);
+    canvas.drawCircle(const Offset(99, 12), 5, paint);
+    canvas.drawCircle(const Offset(74, 47), 3.5, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _StethoscopePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _AccountTypeButton extends StatelessWidget {
+  const _AccountTypeButton({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: primary ? AppColors.primary : AppColors.background,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: primary ? AppColors.primary : AppColors.lavender,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: .08),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 30,
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: primary ? Colors.white : AppColors.darkNavy,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 30,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _AccessActionButton extends StatelessWidget {
+  const _AccessActionButton({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: primary ? AppColors.primary : AppColors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        height: 78,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: primary ? AppColors.primary : AppColors.secondary,
+            width: primary ? 1 : 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: .10),
+              blurRadius: 16,
+              offset: const Offset(0, 7),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 27,
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: primary ? Colors.white : AppColors.primary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: primary ? Colors.white : AppColors.primary,
+              size: 28,
+            ),
+          ],
         ),
       ),
     ),
@@ -835,8 +1303,10 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   final doctorPassword = TextEditingController();
   final morningStart = TextEditingController(text: '09:00');
   final morningEnd = TextEditingController(text: '12:00');
-  final eveningStart = TextEditingController(text: '17:00');
-  final eveningEnd = TextEditingController(text: '20:00');
+  final eveningStart = TextEditingController(text: '05:00');
+  final eveningEnd = TextEditingController(text: '08:00');
+  final minimumFee = TextEditingController();
+  final maximumFee = TextEditingController();
   String morningStartPeriod = 'AM';
   String morningEndPeriod = 'PM';
   String eveningStartPeriod = 'PM';
@@ -866,6 +1336,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       morningEnd,
       eveningStart,
       eveningEnd,
+      minimumFee,
+      maximumFee,
     ]) {
       c.dispose();
     }
@@ -1100,6 +1572,13 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       return;
     }
 
+    final minFee = int.tryParse(minimumFee.text.trim());
+    final maxFee = int.tryParse(maximumFee.text.trim());
+    if (minFee == null || maxFee == null || minFee < 0 || maxFee < minFee) {
+      showMessage(context, 'Enter valid estimated fees; maximum must be at least the minimum.');
+      return;
+    }
+
     final normalizedEmail = email.text.trim();
     _selectedAvatarPresetByEmail[normalizedEmail.toLowerCase()] =
         _selectedAvatarPresetId;
@@ -1167,6 +1646,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       morningEnd: '${morningEnd.text.trim()} $morningEndPeriod',
       eveningStart: '${eveningStart.text.trim()} $eveningStartPeriod',
       eveningEnd: '${eveningEnd.text.trim()} $eveningEndPeriod',
+      minimumEstimatedFee: minFee,
+      maximumEstimatedFee: maxFee,
     );
     try {
       await FirebaseBackend.instance.saveClinic(
@@ -1540,6 +2021,52 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                           validator: (value) =>
                               _validateTime(value, eveningEndPeriod),
                         ),
+                      ),
+                      const SizedBox(height: 20),
+                      const _FormSectionHeader(
+                        icon: Icons.currency_rupee_rounded,
+                        title: 'Estimated consultation fees *',
+                      ),
+                      const SizedBox(height: 10),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final minField = TextFormField(
+                            controller: minimumFee,
+                            keyboardType: TextInputType.number,
+                            validator: (value) =>
+                                int.tryParse(value?.trim() ?? '') == null
+                                    ? 'Enter minimum fee'
+                                    : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Minimum fee (₹) *',
+                              hintText: 'e.g. 1000',
+                            ),
+                          );
+                          final maxField = TextFormField(
+                            controller: maximumFee,
+                            keyboardType: TextInputType.number,
+                            validator: (value) =>
+                                int.tryParse(value?.trim() ?? '') == null
+                                    ? 'Enter maximum fee'
+                                    : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Maximum fee (₹) *',
+                              hintText: 'e.g. 1200',
+                            ),
+                          );
+                          if (constraints.maxWidth < 440) {
+                            return Column(
+                              children: [minField, const SizedBox(height: 10), maxField],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(child: minField),
+                              const SizedBox(width: 12),
+                              Expanded(child: maxField),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 20),
                       SizedBox(
@@ -2856,7 +3383,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
                                       )
                                     else if (_activeTab ==
                                         _DashboardTab.prescriptions)
-                                      _buildPrescriptionPlaceholder()
+                                      _buildPrescriptionPage(
+                                        clinic: clinic,
+                                        isDoctor: isDoctor,
+                                      )
                                     else
                                       _buildProfilePage(
                                         clinic: clinic,
@@ -2898,22 +3428,279 @@ class _StaffDashboardState extends State<StaffDashboard> {
     }
   }
 
-  Widget _buildPrescriptionPlaceholder() => _PortalSurfaceCard(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const PageTitle('Prescriptions'),
-          const SizedBox(height: 8),
-          Text(
-            'Prescription tools will be added here.',
-            style: TextStyle(color: AppColors.bodyText),
+  Future<void> _showAddPrescriptionDialog(Clinic clinic) async {
+    final patientName = TextEditingController();
+    final patientPhone = TextEditingController();
+    final prescriptionText = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add prescription'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: patientName,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Patient name *',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: patientPhone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Patient mobile number *',
+                    hintText: 'Include country code, e.g. +91',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: prescriptionText,
+                  minLines: 5,
+                  maxLines: 9,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Prescription / medicines and instructions *',
+                    hintText: 'Example:\nMedicine A – 1 tablet, twice daily\nMedicine B – once at night',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Save prescription'),
           ),
         ],
       ),
-    ),
-  );
+    );
+    if (saved == true && mounted) {
+      if (patientName.text.trim().isEmpty ||
+          patientPhone.text.trim().isEmpty ||
+          prescriptionText.text.trim().isEmpty) {
+        showMessage(context, 'Enter the patient name, mobile number and prescription details.');
+      } else {
+        try {
+          await FirebaseBackend.instance.addPrescription(
+            clinicId: clinic.id,
+            patientName: patientName.text,
+            patientPhone: patientPhone.text,
+            prescriptionText: prescriptionText.text,
+          );
+          if (mounted) {
+            showMessage(context, 'Prescription saved.');
+            final sendChoice = await showDialog<String>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text('Prescription saved'),
+                content: const Text('Would you like to send it to the patient now?'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, 'later'),
+                    child: const Text('Later'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(dialogContext, 'sms'),
+                    icon: const Icon(Icons.sms_outlined),
+                    label: const Text('SMS'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.pop(dialogContext, 'whatsapp'),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: const Text('WhatsApp'),
+                  ),
+                ],
+              ),
+            );
+            if (sendChoice == 'whatsapp' || sendChoice == 'sms') {
+              await _sendPrescriptionToPatient({
+                'patientName': patientName.text.trim(),
+                'patientPhone': patientPhone.text.trim(),
+                'prescriptionText': prescriptionText.text.trim(),
+              }, whatsapp: sendChoice == 'whatsapp');
+            }
+          }
+        } catch (error) {
+          if (mounted) showMessage(context, 'Could not save prescription: $error');
+        }
+      }
+    }
+    patientName.dispose();
+    patientPhone.dispose();
+    prescriptionText.dispose();
+  }
+
+  Future<void> _sendPrescriptionToPatient(
+    Map<String, dynamic> record, {required bool whatsapp}) async {
+    final rawPhone = (record['patientPhone'] ?? '').toString();
+    final digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 10) {
+      if (mounted) showMessage(context, 'This prescription has no valid patient number.');
+      return;
+    }
+    final message = 'Prescription for ${record['patientName'] ?? 'Patient'}\n\n'
+        '${record['prescriptionText'] ?? ''}';
+    final Uri uri = whatsapp
+        ? Uri.parse('https://wa.me/$digits?text=${Uri.encodeComponent(message)}')
+        : Uri(scheme: 'sms', path: rawPhone, queryParameters: {'body': message});
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      showMessage(context, whatsapp
+          ? 'Could not open WhatsApp. Check that it is available on this device.'
+          : 'Could not open the SMS app on this device.');
+    }
+  }
+
+  Widget _buildPrescriptionPage({
+    required Clinic clinic,
+    required bool isDoctor,
+  }) {
+    if (!isDoctor) {
+      return _PortalSurfaceCard(
+        child: const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('Prescription access is available to the doctor only.'),
+        ),
+      );
+    }
+    return _PortalSurfaceCard(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: PageTitle('Prescriptions')),
+                FilledButton.icon(
+                  onPressed: () => _showAddPrescriptionDialog(clinic),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add prescription'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Save a patient name with the prescribed medicines and dosage instructions.',
+              style: TextStyle(color: AppColors.bodyText),
+            ),
+            const SizedBox(height: 18),
+            StreamBuilder<List<Map<String, dynamic>>>(
+              stream: FirebaseBackend.instance.watchPrescriptions(clinic.id),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Text('Could not load prescriptions: ${snapshot.error}');
+                }
+                if (!snapshot.hasData) {
+                  return const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                final records = snapshot.data!;
+                if (records.isEmpty) {
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Text('No prescriptions have been added yet.'),
+                  );
+                }
+                return Column(
+                  children: records.map((record) {
+                    final timestamp = record['createdAt'];
+                    final date = timestamp is Timestamp
+                        ? timestamp.toDate()
+                        : null;
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.person_outline, color: AppColors.secondary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${record['patientName'] ?? 'Patient'}',
+                                  style: const TextStyle(
+                                    color: AppColors.darkNavy,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (date != null)
+                                Text(
+                                  '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+                                  style: const TextStyle(color: AppColors.bodyText, fontSize: 12),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if ((record['patientPhone'] ?? '').toString().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text('Mobile: ${record['patientPhone']}',
+                                style: const TextStyle(color: AppColors.bodyText)),
+                          ],
+                          const SizedBox(height: 8),
+                          SelectableText('${record['prescriptionText'] ?? ''}'),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () => _sendPrescriptionToPatient(record, whatsapp: true),
+                                icon: const Icon(Icons.chat_outlined),
+                                label: const Text('WhatsApp'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => _sendPrescriptionToPatient(record, whatsapp: false),
+                                icon: const Icon(Icons.sms_outlined),
+                                label: const Text('SMS'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildDoctorDashboardHome({
     required Clinic clinic,
@@ -3801,12 +4588,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
     }
 
     String timeOf(String value) {
-      final minutes = parseClock(value);
-      if (minutes == null) {
-        return value
-            .replaceFirst(RegExp(r'\s*(AM|PM)\s*$', caseSensitive: false), '')
-            .trim();
-      }
+      final cleaned = value
+          .replaceFirst(RegExp(r'\s*(AM|PM)\s*$', caseSensitive: false), '')
+          .trim();
+      // Normalise legacy 24-hour values accidentally stored with AM/PM.
+      final minutes = parseClock(value) ?? parseClock(cleaned);
+      if (minutes == null) return cleaned;
       final rawHour = (minutes ~/ 60) % 12;
       final hour = rawHour == 0 ? 12 : rawHour;
       return '$hour:${(minutes % 60).toString().padLeft(2, '0')}';
@@ -4036,6 +4823,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
                   value: '${clinic.averageMinutes} min per patient',
                 ),
                 _DetailItem(
+                  label: 'Estimated fees',
+                  value: clinic.minimumEstimatedFee > 0 || clinic.maximumEstimatedFee > 0
+                      ? '₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}'
+                      : 'Not set',
+                ),
+                _DetailItem(
                   label: 'Total Visits Today',
                   value: '${visits.length}',
                 ),
@@ -4249,7 +5042,7 @@ class _ExecutiveSidebar extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 22, 20, 18),
-            child: _SwasthnicBrandLogo(darkBackground: true),
+            child: _ClinicBrandMark(darkBackground: true),
           ),
           Divider(color: AppColors.lavender.withValues(alpha: 0.18), height: 1),
           const SizedBox(height: 12),

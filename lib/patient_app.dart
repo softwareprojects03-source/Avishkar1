@@ -59,96 +59,193 @@ class PatientWelcome extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    height: 92,
-                    width: 92,
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 650;
+                  final brand = Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(compact ? 24 : 34),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [_primary, _secondary],
+                        colors: [
+                          Color(0xFF334BB5),
+                          _primary,
+                          Color(0xFF172B78),
+                        ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius: BorderRadius.circular(26),
                       boxShadow: [
                         BoxShadow(
-                          color: _primary.withValues(alpha: 0.20),
+                          color: _primary.withValues(alpha: .18),
                           blurRadius: 24,
-                          offset: const Offset(0, 10),
+                          offset: const Offset(0, 12),
                         ),
                       ],
                     ),
-                    child: const Icon(
-                      Icons.health_and_safety_rounded,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: compact ? 70 : 92,
+                          height: compact ? 70 : 92,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .16),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: .35),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.person_rounded,
+                            color: Colors.white,
+                            size: 54,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Smart Clinic',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: compact ? 24 : 32,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Your Health, Our Priority',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Icon(
+                          Icons.monitor_heart_outlined,
+                          color: Colors.white.withValues(alpha: .8),
+                          size: 42,
+                        ),
+                      ],
+                    ),
+                  );
+                  final access = Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(compact ? 24 : 36),
+                    decoration: BoxDecoration(
                       color: Colors.white,
-                      size: 52,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Swasthnic',
-                    style: TextStyle(
-                      color: _navy,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.7,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Healthcare, without the waiting.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _primary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Find doctors, book tokens and track your clinic queue — all in one place.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: _muted, height: 1.5),
-                  ),
-                  const SizedBox(height: 34),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: FilledButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PatientLoginPage(),
+                      borderRadius: BorderRadius.circular(26),
+                      border: Border.all(color: const Color(0xFFC9D0FF)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _primary.withValues(alpha: .08),
+                          blurRadius: 22,
+                          offset: const Offset(0, 8),
                         ),
-                      ),
-                      child: const Text('Login'),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PatientSignupPage(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Patient Access',
+                          style: TextStyle(
+                            color: _navy,
+                            fontSize: 27,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                      child: const Text('Create patient account'),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Choose an option to continue.',
+                          style: TextStyle(color: _muted, fontSize: 15),
+                        ),
+                        const SizedBox(height: 28),
+                        SizedBox(
+                          height: 66,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _primary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(17),
+                              ),
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const PatientLoginPage(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.login_rounded),
+                            label: const Text(
+                              'Login',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 66,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _primary,
+                              side: const BorderSide(
+                                color: Color(0xFF4856C9),
+                                width: 1.5,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(17),
+                              ),
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const PatientSignupPage(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.person_add_alt_1_rounded),
+                            label: const Text(
+                              'Create a New Account',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Patient app prototype',
-                    style: TextStyle(color: _muted, fontSize: 12),
-                  ),
-                ],
+                  );
+
+                  if (compact) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: 205, child: brand),
+                        const SizedBox(height: 14),
+                        access,
+                      ],
+                    );
+                  }
+                  return SizedBox(
+                    height: 510,
+                    child: Row(
+                      children: [
+                        Expanded(flex: 5, child: brand),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 6, child: access),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -570,7 +667,7 @@ class _AuthScaffold extends StatelessWidget {
     if (kIsWeb) {
       return Scaffold(
         backgroundColor: _background,
-        appBar: AppBar(title: const Text('Swasthnic')),
+        appBar: AppBar(title: const Text('Patient Portal')),
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -625,7 +722,7 @@ class _AuthScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: _background,
       appBar: AppBar(
-        title: const Text('Swasthnic'),
+        title: const Text('Patient Portal'),
         backgroundColor: _background,
       ),
       body: FormColumn(
@@ -696,7 +793,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Swasthnic'),
+            title: const Text('Patient Portal'),
             actions: [
               IconButton(
                 tooltip: 'My profile',
@@ -891,17 +988,8 @@ class _PatientWebsiteSidebar extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(20, 22, 20, 18),
             child: Row(
               children: [
-                Icon(Icons.favorite_rounded, color: Colors.white, size: 26),
+                Icon(Icons.health_and_safety_rounded, color: Colors.white, size: 26),
                 SizedBox(width: 10),
-                Text(
-                  'SWASTHNIC',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1,
-                  ),
-                ),
               ],
             ),
           ),
@@ -1388,6 +1476,12 @@ class ClinicProfileCard extends StatelessWidget {
                   icon: Icons.access_time_rounded,
                   text: clinic.timings,
                 ),
+                if (clinic.minimumEstimatedFee > 0 ||
+                    clinic.maximumEstimatedFee > 0)
+                  _DetailLine(
+                    icon: Icons.currency_rupee_rounded,
+                    text: 'Estimated consultation fee: ₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}',
+                  ),
                 const SizedBox(height: 9),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1792,6 +1886,12 @@ class PatientBookingPage extends StatelessWidget {
                   icon: Icons.access_time_rounded,
                   text: clinic.timings,
                 ),
+                if (clinic.minimumEstimatedFee > 0 ||
+                    clinic.maximumEstimatedFee > 0)
+                  _DetailLine(
+                    icon: Icons.currency_rupee_rounded,
+                    text: 'Estimated consultation fee: ₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}',
+                  ),
                 _DetailLine(icon: Icons.phone_outlined, text: clinic.phone),
               ],
             ),

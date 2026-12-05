@@ -48,6 +48,8 @@ class Clinic {
     this.degreePhoto = '',
     this.queueEnabled = true,
     this.averageMinutes = 10,
+    this.minimumEstimatedFee = 0,
+    this.maximumEstimatedFee = 0,
     Map<int, ClinicDaySchedule>? weeklySchedule,
   }) : weeklySchedule =
            weeklySchedule ??
@@ -80,6 +82,8 @@ class Clinic {
   final String degreePhoto;
   bool queueEnabled;
   int averageMinutes;
+  int minimumEstimatedFee;
+  int maximumEstimatedFee;
   final Map<int, ClinicDaySchedule> weeklySchedule;
 
   Map<String, Object?> toFirestore() => {
@@ -102,6 +106,9 @@ class Clinic {
     'eveningEnd': eveningEnd,
     'queueEnabled': queueEnabled,
     'averageMinutes': averageMinutes,
+    'minimumEstimatedFee': minimumEstimatedFee,
+    'maximumEstimatedFee': maximumEstimatedFee,
+    'inviteCode': inviteCode,
     'weeklySchedule': {
       for (final entry in weeklySchedule.entries)
         '${entry.key}': {
@@ -148,6 +155,8 @@ class Clinic {
       eveningEnd: '${data['eveningEnd'] ?? ''}',
       inviteCode: '${data['inviteCode'] ?? ''}',
       averageMinutes: (data['averageMinutes'] as num?)?.toInt() ?? 10,
+      minimumEstimatedFee: (data['minimumEstimatedFee'] as num?)?.toInt() ?? 0,
+      maximumEstimatedFee: (data['maximumEstimatedFee'] as num?)?.toInt() ?? 0,
       queueEnabled: data['queueEnabled'] as bool? ?? true,
       weeklySchedule: schedule.isEmpty ? null : schedule,
     );
@@ -430,9 +439,18 @@ class DemoStore extends ChangeNotifier {
       (snapshot) {
         final oldIds = clinics.map((clinic) => clinic.id).toSet();
         final rows = snapshot.docs;
+        final previousInviteCodes = {
+          for (final clinic in clinics) clinic.id: clinic.inviteCode,
+        };
         clinics
           ..clear()
-          ..addAll(rows.map((doc) => Clinic.fromFirestore(doc.id, doc.data())));
+          ..addAll(rows.map((doc) {
+            final clinic = Clinic.fromFirestore(doc.id, doc.data());
+            if (clinic.inviteCode.isEmpty) {
+              clinic.inviteCode = previousInviteCodes[doc.id] ?? '';
+            }
+            return clinic;
+          }));
         final newIds = clinics.map((clinic) => clinic.id).toSet();
         for (final id in oldIds.difference(newIds)) {
           _visitSubscriptions.remove(id)?.cancel();
@@ -937,6 +955,8 @@ class DemoStore extends ChangeNotifier {
     required String morningEnd,
     required String eveningStart,
     required String eveningEnd,
+    int minimumEstimatedFee = 0,
+    int maximumEstimatedFee = 0,
     Map<int, ClinicDaySchedule>? weeklySchedule,
   }) {
     final clinic = Clinic(
@@ -957,6 +977,8 @@ class DemoStore extends ChangeNotifier {
       eveningStart: eveningStart,
       eveningEnd: eveningEnd,
       inviteCode: createInviteCode(),
+      minimumEstimatedFee: minimumEstimatedFee,
+      maximumEstimatedFee: maximumEstimatedFee,
       weeklySchedule: weeklySchedule,
     );
     clinics.add(clinic);

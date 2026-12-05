@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
@@ -15,9 +14,9 @@ class FirebaseBackend {
 
   final FirebaseAuth auth = FirebaseAuth.instance;
   final FirebaseFirestore db = FirebaseFirestore.instance;
-  final FirebaseFunctions functions = FirebaseFunctions.instanceFor(
-    region: 'us-central1',
-  );
+  // Cloudinary unsigned-upload configuration. No Firebase Cloud Function is required.
+  static const String _cloudinaryCloudName = 'bgysyxj2';
+  static const String _cloudinaryUploadPreset = 'avishkar1_clinic';
   bool _googleInitialized = false;
 
   Future<void> initialize() async {
@@ -112,11 +111,8 @@ class FirebaseBackend {
   }) async {
     final user = currentUser;
     if (user == null) throw StateError('Sign in is required to upload images.');
-    final sign = await functions.httpsCallable('signCloudinaryUpload').call({
-      'imageType': imageType,
-      if (clinicId != null) 'clinicId': clinicId,
-    });
-    final payload = Map<String, dynamic>.from(sign.data as Map);
+    // The upload preset must be configured as UNSIGNED in Cloudinary.
+    // Keep the existing method signature so callers do not need changes.
     final parts = dataUrl.split(',');
     if (parts.length != 2 || !parts.first.startsWith('data:image/')) {
       throw StateError('The selected image could not be read.');
@@ -125,30 +121,39 @@ class FirebaseBackend {
     if (bytes.length > 5 * 1024 * 1024) {
       throw StateError('Choose an image smaller than 5 MB.');
     }
+    final extension = parts.first.split('/').last.split(';').first;
     final request = http.MultipartRequest(
       'POST',
       Uri.https(
         'api.cloudinary.com',
-        '/v1_1/${payload['cloudName']}/image/upload',
+        '/v1_1/$_cloudinaryCloudName/image/upload',
       ),
     )
       ..fields.addAll({
-        'api_key': '${payload['apiKey']}',
-        'timestamp': '${payload['timestamp']}',
-        'folder': '${payload['folder']}',
-        'public_id': '${payload['publicId']}',
-        'signature': '${payload['signature']}',
+        'upload_preset': _cloudinaryUploadPreset,
+        'folder': 'swasthnic/${user.uid}',
+        'context': 'image_type=$imageType',
       })
       ..files.add(http.MultipartFile.fromBytes(
         'file',
         bytes,
-        filename: '$imageType.${parts.first.split('/').last.split(';').first}',
+        filename: '$imageType.$extension',
       ));
     final streamed = await request.send();
     final response = await http.Response.fromStream(streamed);
-    final body = jsonDecode(response.body);
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw StateError('Cloudinary returned an unreadable response (${response.statusCode}).');
+    }
+    final body = decoded is Map<String, dynamic>
+        ? decoded
+        : <String, dynamic>{};
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('Cloudinary upload failed: ${body['error']?['message'] ?? response.statusCode}');
+      final error = body['error'];
+      final message = error is Map ? error['message'] : null;
+      throw StateError('Cloudinary upload failed: ${message ?? response.statusCode}');
     }
     final url = body['secure_url'] as String?;
     if (url == null || !url.startsWith('https://')) {
@@ -183,6 +188,7 @@ class FirebaseBackend {
       throw StateError('Sign in is required to create a clinic.');
     await db.collection('clinics').doc(id).set({
       ...data,
+      'inviteCode': inviteCode.trim().toUpperCase(),
       'ownerUid': user.uid,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -214,6 +220,8 @@ class FirebaseBackend {
     'morningEnd': data['morningEnd'],
     'eveningStart': data['eveningStart'],
     'eveningEnd': data['eveningEnd'],
+    'minimumEstimatedFee': data['minimumEstimatedFee'],
+    'maximumEstimatedFee': data['maximumEstimatedFee'],
     'updatedAt': FieldValue.serverTimestamp(),
   });
 
@@ -379,6 +387,46 @@ class FirebaseBackend {
       }
     });
   }
+
+  Future<void> addPrescription({
+    required String clinicId,
+    required String patientName,
+    required String patientPhone,
+    required String prescriptionText,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in is required.');
+    if (patientName.trim().isEmpty ||
+        patientPhone.trim().isEmpty ||
+        prescriptionText.trim().isEmpty) {
+      throw StateError('Enter the patient name, phone number and prescription.');
+    }
+    final clinicRef = db.collection('clinics').doc(clinicId);
+    final clinicSnapshot = await clinicRef.get();
+    if (!clinicSnapshot.exists || clinicSnapshot.data()?['ownerUid'] != user.uid) {
+      throw StateError('Only the doctor who owns this clinic can save prescriptions.');
+    }
+    await clinicRef.collection('prescriptions').add({
+      'clinicId': clinicId,
+      'patientName': patientName.trim(),
+      'patientPhone': patientPhone.trim(),
+      'prescriptionText': prescriptionText.trim(),
+      'doctorUid': user.uid,
+      'doctorName': user.displayName ?? '',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Stream<List<Map<String, dynamic>>> watchPrescriptions(String clinicId) =>
+      db
+          .collection('clinics')
+          .doc(clinicId)
+          .collection('prescriptions')
+          .orderBy('createdAt', descending: true)
+          .snapshots()
+          .map((snapshot) => snapshot.docs
+              .map((doc) => {'id': doc.id, ...doc.data()})
+              .toList());
 
   Future<List<Map<String, dynamic>>> loadClinics() async {
     final snapshot = await db.collection('clinics').get();
