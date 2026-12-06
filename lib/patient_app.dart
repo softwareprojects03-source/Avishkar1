@@ -583,7 +583,7 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
             suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
           ),
         ),
-        if (!_googleSelected) TextFormField(
+        TextFormField(
           controller: phone,
           keyboardType: TextInputType.number,
           inputFormatters: [_MobileNumberFormatter()],
@@ -749,14 +749,22 @@ class _AuthScaffold extends StatelessWidget {
 }
 
 class PatientDashboard extends StatefulWidget {
-  const PatientDashboard({super.key});
+  const PatientDashboard({super.key, this.initialIndex = 0});
+
+  final int initialIndex;
 
   @override
   State<PatientDashboard> createState() => _PatientDashboardState();
 }
 
 class _PatientDashboardState extends State<PatientDashboard> {
-  int index = 0;
+  late int index;
+
+  @override
+  void initState() {
+    super.initState();
+    index = widget.initialIndex.clamp(0, 3).toInt();
+  }
 
   Future<void> _logoutFromWebsite() async {
     await DemoStore.instance.stopFirebaseSync();
@@ -1158,15 +1166,21 @@ class PatientHomePage extends StatelessWidget {
               ),
           const SizedBox(height: 12),
         ],
-        _SectionHeader(
-          title: 'Available doctors',
-          actionText: 'View all',
-          onAction: onSearch,
-        ),
+        const _SectionHeader(title: 'Available doctors'),
         const SizedBox(height: 10),
         ...store.clinics
+            .where(
+              (clinic) =>
+                  clinic.queueEnabled && clinic.isWithinConsultationHours,
+            )
             .take(3)
             .map((clinic) => ClinicProfileCard(clinic: clinic, compact: true)),
+        if (!store.clinics.any(
+          (clinic) => clinic.queueEnabled && clinic.isWithinConsultationHours,
+        ))
+          const InfoCard(
+            text: 'No doctors are currently available for token booking.',
+          ),
         const SizedBox(height: 12),
         const Text(
           'Your latest tokens',
@@ -1183,40 +1197,28 @@ class PatientHomePage extends StatelessWidget {
                 'You have no bookings yet. Search for a doctor to book your first token.',
           ),
         ...visits.take(2).map((visit) => PatientVisitCard(visit: visit)),
-        const SizedBox(height: 12),
-        const InfoCard(
-          text:
-              'Clinic listings and queue information in this prototype use demo data. They are not verified live clinic services.',
-        ),
       ],
     );
   }
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.actionText, this.onAction});
+  const _SectionHeader({required this.title});
 
   final String title;
-  final String? actionText;
-  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: _navy,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: _navy,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
         ),
-        if (actionText != null)
-          TextButton(onPressed: onAction, child: Text(actionText!)),
-      ],
+      ),
     );
   }
 }
@@ -1462,13 +1464,19 @@ class ClinicProfileCard extends StatelessWidget {
                   icon: Icons.location_on_outlined,
                   text: clinic.address,
                 ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
                     onPressed: () =>
                         _openClinicDirections(context, clinic.address),
-                    icon: const Icon(Icons.directions_outlined, size: 18),
-                    label: const Text('Get directions'),
+                    icon: const Icon(Icons.directions_outlined),
+                    label: const Text('Get Directions'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _primary,
+                      side: const BorderSide(color: _primary),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
                   ),
                 ),
                 _DetailLine(icon: Icons.phone_outlined, text: clinic.phone),
@@ -1791,6 +1799,10 @@ class _BookedTokenSummary extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text('Status: ${statusLabel(visit.status)}'),
+          const SizedBox(height: 4),
+          Text('Patients ahead: ${store.patientsAheadForVisit(visit)}'),
+          const SizedBox(height: 4),
+          Text('Estimated wait: ${store.estimatedWait(visit)} minutes'),
           const SizedBox(height: 4),
           Text(
             'Estimated turn: ${TimeOfDay.fromDateTime(turnTime).format(context)}',
@@ -2127,6 +2139,15 @@ class PatientBookingSuccess extends StatelessWidget {
                         ),
                         const Divider(height: 26),
                         Text(
+                          'Patients ahead: ${store.patientsAheadForVisit(visit)}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: _navy,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
                           'Estimated waiting time: ${store.estimatedWait(visit)} minutes',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -2165,19 +2186,16 @@ class PatientBookingSuccess extends StatelessWidget {
                 height: 50,
                 child: FilledButton(
                   onPressed: () {
-                    if (kIsWeb) {
-                      Navigator.pop(context);
-                    } else {
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PatientDashboard(),
-                        ),
-                        (_) => false,
-                      );
-                    }
+                    Navigator.pushAndRemoveUntil(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PatientDashboard(initialIndex: 1),
+                      ),
+                      (_) => false,
+                    );
+                    // The token is already persisted; navigation never cancels it.
                   },
-                  child: const Text('Go to patient dashboard'),
+                  child: const Text('Back to doctors'),
                 ),
               ),
             ],
@@ -2193,24 +2211,29 @@ class PatientTokenPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visits = DemoStore.instance.patientVisits();
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const PageTitle('My tokens'),
-        const Text(
-          'Track your bookings and previous clinic visits.',
-          style: TextStyle(color: _muted),
-        ),
-        const SizedBox(height: 14),
-        if (visits.isEmpty)
-          const InfoCard(
-            text:
-                'No tokens booked yet. Your token details and visit history will appear here.',
-          ),
-        ...visits.map((visit) => PatientVisitCard(visit: visit)),
-      ],
+    final store = DemoStore.instance;
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final visits = store.patientVisits();
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const PageTitle('My tokens'),
+            const Text(
+              'Track your bookings and previous clinic visits.',
+              style: TextStyle(color: _muted),
+            ),
+            const SizedBox(height: 14),
+            if (visits.isEmpty)
+              const InfoCard(
+                text:
+                    'No tokens booked yet. Your token details and visit history will appear here.',
+              ),
+            ...visits.map((visit) => PatientVisitCard(visit: visit)),
+          ],
+        );
+      },
     );
   }
 }
@@ -2306,6 +2329,22 @@ class PatientVisitCard extends StatelessWidget {
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
+                      'Patients ahead: ${store.patientsAheadForVisit(visit)}',
+                      style: const TextStyle(
+                        color: _navy,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  const Icon(Icons.schedule_rounded, color: _primary, size: 18),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
                       'Estimated turn: ${TimeOfDay.fromDateTime(store.estimatedTurnTime(visit)).format(context)}  •  Wait: ${store.estimatedWait(visit)} min',
                       style: const TextStyle(
                         color: _navy,
@@ -2314,6 +2353,18 @@ class PatientVisitCard extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: visit.status == VisitStatus.called ? 0.85 : 0.35,
+                  minHeight: 7,
+                  backgroundColor: const Color(0xFFDCE4E8),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFF16A34A),
+                  ),
+                ),
               ),
               const SizedBox(height: 6),
               const Text(
@@ -2326,6 +2377,146 @@ class PatientVisitCard extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class PatientEditProfilePage extends StatefulWidget {
+  const PatientEditProfilePage({super.key});
+
+  @override
+  State<PatientEditProfilePage> createState() => _PatientEditProfilePageState();
+}
+
+class _PatientEditProfilePageState extends State<PatientEditProfilePage> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _phone;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final store = DemoStore.instance;
+    _name = TextEditingController(text: store.patientName ?? '');
+    final digits = (store.patientPhone ?? '').replaceAll(RegExp(r'\D'), '');
+    _phone = TextEditingController(
+      text: digits.length == 10
+          ? '${digits.substring(0, 5)} ${digits.substring(5)}'
+          : digits,
+    );
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
+    setState(() => _saving = true);
+    try {
+      await FirebaseBackend.instance.savePatientProfile(
+        name: _name.text.trim(),
+        phone: digits,
+      );
+      final store = DemoStore.instance;
+      store.patientName = _name.text.trim();
+      store.patientPhone = digits;
+      store.notifyChanged();
+      if (!mounted) return;
+      showMessage(context, 'Profile updated successfully.');
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        showMessage(context, 'Could not update your profile: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = DemoStore.instance;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Edit profile'),
+        leading: Navigator.canPop(context)
+            ? const BackButton()
+            : null,
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Form(
+            key: _formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const PageTitle('Update your details'),
+                const SizedBox(height: 18),
+                TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Full name'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter your full name.'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  initialValue: store.patientEmail ?? '',
+                  readOnly: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Email address',
+                    helperText: 'Email cannot be changed here.',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [_MobileNumberFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Mobile number',
+                    hintText: 'xxxxx xxxxx',
+                    counterText: '',
+                  ),
+                  validator: (value) {
+                    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+                    return digits.length == 10
+                        ? null
+                        : 'Enter exactly 10 digits.';
+                  },
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Saving...' : 'Save changes'),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -2387,7 +2578,21 @@ class PatientAccountPage extends StatelessWidget {
         ),
         _ProfileDetail(
           label: 'Mobile number',
-          value: store.patientPhone ?? '—',
+          value: _formatMobile(store.patientPhone ?? ''),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PatientEditProfilePage(),
+              ),
+            ),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit Profile'),
+          ),
         ),
         const SizedBox(height: 18),
         Align(

@@ -337,6 +337,11 @@ class Visit {
         : value is Timestamp
         ? value.toDate()
         : DateTime.now();
+    DateTime? nullableDateValue(Object? value) => value is DateTime
+        ? value
+        : value is Timestamp
+        ? value.toDate()
+        : null;
     return Visit(
       id: '${data['visitId'] ?? id}',
       patientName: '${data['patientName'] ?? 'Patient'}',
@@ -351,10 +356,10 @@ class Visit {
         (status) => status.name == data['status'],
         orElse: () => VisitStatus.waiting,
       ),
-      calledAt: data['calledAt'] == null ? null : dateValue(data['calledAt']),
-      completedAt: data['completedAt'] == null
-          ? null
-          : dateValue(data['completedAt']),
+      estimatedTurnAt: nullableDateValue(data['estimatedTurnAt']),
+      expiresAt: nullableDateValue(data['expiresAt']),
+      calledAt: nullableDateValue(data['calledAt']),
+      completedAt: nullableDateValue(data['completedAt']),
     );
   }
 
@@ -667,9 +672,17 @@ class DemoStore extends ChangeNotifier {
   int patientsAhead(String clinicId) => visitsFor(clinicId)
       .where(
         (visit) =>
-            visit.clinicId == clinicId &&
-            (visit.status == VisitStatus.waiting ||
-                visit.status == VisitStatus.called),
+            visit.status == VisitStatus.waiting ||
+            visit.status == VisitStatus.called,
+      )
+      .length;
+
+  int patientsAheadForVisit(Visit visit) => visitsFor(visit.clinicId)
+      .where(
+        (other) =>
+            other.token < visit.token &&
+            (other.status == VisitStatus.waiting ||
+                other.status == VisitStatus.called),
       )
       .length;
 
@@ -681,8 +694,9 @@ class DemoStore extends ChangeNotifier {
     final waiting = visitsFor(
       clinicId,
     ).where((v) => v.status == VisitStatus.waiting).length;
-    return _activeRemaining(active) +
-        waiting * (clinicById(clinicId)?.averageMinutes ?? 10);
+    final average = clinicById(clinicId)?.averageMinutes ?? 10;
+    if (active == null) return 10 + waiting * average;
+    return _activeRemaining(active) + waiting * average;
   }
 
   DateTime estimatedTurnTime(Visit visit) {
@@ -693,11 +707,17 @@ class DemoStore extends ChangeNotifier {
     final now = DateTime.now();
     final before = visits.length;
     visits.removeWhere((visit) {
+      final isActive =
+          visit.status == VisitStatus.waiting ||
+          visit.status == VisitStatus.called;
+      if (!isActive) return false;
       final expiry = visit.expiresAt;
-      return expiry != null &&
-          !now.isBefore(expiry) &&
-          (visit.status == VisitStatus.waiting ||
-              visit.status == VisitStatus.called);
+      final clinic = clinicById(visit.clinicId);
+      final queueSessionExpired =
+          clinic == null ||
+          visit.sessionId != clinicQueueSessionId(clinic, now: now);
+      return queueSessionExpired ||
+          (expiry != null && !now.isBefore(expiry));
     });
     if (visits.length != before) notifyListeners();
   }
@@ -728,14 +748,26 @@ class DemoStore extends ChangeNotifier {
   List<Visit> patientVisits() {
     if (patientEmail == null) return [];
     final normalized = patientEmail!.toLowerCase();
+    bool isVisiblePatientVisit(Visit visit) {
+      if (visit.patientEmail.toLowerCase() != normalized) return false;
+      final isActive =
+          visit.status == VisitStatus.waiting ||
+          visit.status == VisitStatus.called;
+      if (!isActive) return true;
+      final expiry = visit.expiresAt;
+      if (expiry != null && !DateTime.now().isBefore(expiry)) return false;
+      final clinic = clinicById(visit.clinicId);
+      // Active tokens belong only to the clinic's current queue session.
+      // Once that session closes, the token is expired and is no longer shown
+      // as a valid booking in patient history.
+      return clinic != null &&
+          visit.sessionId == clinicQueueSessionId(clinic);
+    }
+
     final list = <Visit>{
-      ..._patientHistory.values.expand((items) => items).where(
-        (visit) => visit.patientEmail.toLowerCase() == normalized,
-      ),
+      ..._patientHistory.values.expand((items) => items).where(isVisiblePatientVisit),
       ...visits.where(
-        (v) =>
-            v.patientEmail.toLowerCase() == normalized &&
-            v.patientEmail.isNotEmpty,
+        (visit) => visit.patientEmail.isNotEmpty && isVisiblePatientVisit(visit),
       ),
     }.toList();
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -854,6 +886,10 @@ class DemoStore extends ChangeNotifier {
     final calledAhead = active != null && active.token < visit.token
         ? _activeRemaining(active)
         : 0;
+    // When nobody is currently being seen, the first waiting patient gets
+    // a 10-minute travel buffer; every patient behind them adds the average
+    // consultation duration.
+    if (active == null) return 10 + waitingAhead * average;
     return calledAhead + waitingAhead * average;
   }
 
