@@ -14,6 +14,51 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/clinics/$(clinicId)/staff/$(request.auth.uid))
       );
     }
+    function patientProfileMatchesPrescription(uid, prescriptionData) {
+      let profilePath = /databases/$(database)/documents/users/$(uid);
+      return signedIn() && request.auth.uid == uid &&
+        exists(profilePath) &&
+        get(profilePath).data.accountType == 'patient' &&
+        get(profilePath).data.phone == prescriptionData.patientPhoneE164;
+    }
+    function claimIsOpen(prescriptionData) {
+      return !('claimExpiresAt' in prescriptionData) ||
+        prescriptionData.claimExpiresAt > request.time;
+    }
+    function canClaimPrescription(uid, prescriptionId) {
+      let clinicId = request.resource.data.clinicId;
+      let sourcePath = /databases/$(database)/documents/clinics/$(clinicId)/prescriptions/$(prescriptionId);
+      let source = getAfter(sourcePath).data;
+      return patientProfileMatchesPrescription(uid, source) &&
+        source.id == prescriptionId &&
+        source.clinicId == clinicId &&
+        source.patientUid == uid &&
+        claimIsOpen(source) &&
+        request.resource.data.patientPhoneE164 == source.patientPhoneE164 &&
+        request.resource.data.diff(source).affectedKeys().hasOnly(['patientClaimedAt']) &&
+        request.resource.data.patientClaimedAt == source.patientClaimedAt;
+    }
+    function canClaimClinicPrescription(clinicId) {
+      return signedIn() &&
+        resource.data.clinicId == clinicId &&
+        resource.data.id == resource.id &&
+        patientProfileMatchesPrescription(request.auth.uid, resource.data) &&
+        claimIsOpen(resource.data) &&
+        (!('patientUid' in resource.data) || resource.data.patientUid == null) &&
+        request.resource.data.patientUid == request.auth.uid &&
+        request.resource.data.patientClaimedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['patientUid', 'patientClaimedAt']);
+    }
+    function canReadClinicPrescriptionClaim(clinicId) {
+      return signedIn() &&
+        resource.data.clinicId == clinicId &&
+        patientProfileMatchesPrescription(request.auth.uid, resource.data) &&
+        claimIsOpen(resource.data) &&
+        ((!('patientUid' in resource.data)) ||
+          resource.data.patientUid == null ||
+          resource.data.patientUid == request.auth.uid);
+    }
     function visitPath(clinicId, sessionId, token) {
       return /databases/$(database)/documents/clinics/$(clinicId)/visits/$(sessionId + '_' + string(token));
     }
@@ -139,6 +184,33 @@ service cloud.firestore {
           request.resource.data.sessionId == resource.data.sessionId;
         allow delete: if isClinicOwner(clinicId);
       }
+
+      match /prescriptions/{prescriptionId} {
+        allow get: if isClinicOwner(clinicId) ||
+          canReadClinicPrescriptionClaim(clinicId);
+        allow list: if isClinicOwner(clinicId);
+        allow create: if isClinicOwner(clinicId) &&
+          request.resource.data.doctorUid == request.auth.uid &&
+          request.resource.data.clinicId == clinicId &&
+          request.resource.data.id == prescriptionId &&
+          request.resource.data.keys().hasOnly([
+            'id', 'clinicId', 'clinicName', 'clinicAddress', 'doctorUid',
+            'doctorName', 'patientName', 'patientPhone', 'patientPhoneE164', 'patientUid',
+            'visitDate', 'medicines', 'notes', 'prescriptionText', 'createdAt',
+            'claimExpiresAt'
+          ]);
+        allow update: if canClaimClinicPrescription(clinicId);
+        allow delete: if false;
+      }
+
+      match /medicineSuggestions/{suggestionId} {
+        allow read: if isClinicOwner(clinicId);
+        allow create, update: if isClinicOwner(clinicId) &&
+          request.resource.data.keys().hasOnly(['name', 'uses', 'updatedAt']) &&
+          request.resource.data.name is string &&
+          request.resource.data.uses is number;
+        allow delete: if isClinicOwner(clinicId);
+      }
     }
 
     match /users/{uid}/visits/{visitId} {
@@ -157,6 +229,24 @@ service cloud.firestore {
         request.resource.data.visitId == resource.data.visitId &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'calledAt', 'completedAt']);
       allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /users/{uid}/prescriptions/{prescriptionId} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if
+        request.resource.data.patientUid == uid &&
+        request.resource.data.id == prescriptionId &&
+        request.resource.data.clinicId is string &&
+        request.resource.data.keys().hasOnly([
+          'id', 'clinicId', 'clinicName', 'clinicAddress', 'doctorUid',
+          'doctorName', 'patientName', 'patientPhone', 'patientPhoneE164', 'patientUid',
+          'visitDate', 'medicines', 'notes', 'prescriptionText', 'createdAt',
+          'claimExpiresAt', 'patientClaimedAt'
+        ]) &&
+        ((isClinicOwner(request.resource.data.clinicId) &&
+          request.resource.data.doctorUid == request.auth.uid) ||
+         canClaimPrescription(uid, prescriptionId));
+      allow update, delete: if false;
     }
 
     match /clinicInvites/{code} {

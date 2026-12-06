@@ -1,14 +1,20 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:printing/printing.dart';
+import 'package:url_launcher/link.dart';
 
 import 'firebase_backend.dart';
+import 'medicine_catalog.dart';
 import 'patient_app.dart';
+import 'pdf_download.dart' as browser_download;
+import 'prescription_pdf.dart';
 import 'shared.dart';
 
 class AppColors {
@@ -276,7 +282,7 @@ String _staffStatusLabel(VisitStatus status) {
     case VisitStatus.completed:
       return 'Completed';
     case VisitStatus.skipped:
-      return 'Absent / Discarded';
+      return 'Cancelled';
   }
 }
 
@@ -1307,6 +1313,7 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   final eveningEnd = TextEditingController(text: '08:00');
   final minimumFee = TextEditingController();
   final maximumFee = TextEditingController();
+  final averageMinutes = TextEditingController(text: '10');
   String morningStartPeriod = 'AM';
   String morningEndPeriod = 'PM';
   String eveningStartPeriod = 'PM';
@@ -1320,6 +1327,7 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   bool _isPickingClinicPhoto = false;
   bool _showDoctorPassword = false;
   bool _googleSelected = false;
+  bool _isCreating = false;
 
   @override
   void dispose() {
@@ -1338,6 +1346,7 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       eveningEnd,
       minimumFee,
       maximumFee,
+      averageMinutes,
     ]) {
       c.dispose();
     }
@@ -1529,6 +1538,7 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   }
 
   Future<void> create() async {
+    if (_isCreating) return;
     if (!formKey.currentState!.validate()) return;
     if (_selectedProfilePhotoData.isEmpty) {
       showMessage(context, 'Upload the doctor’s profile photo to continue.');
@@ -1578,6 +1588,14 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       showMessage(context, 'Enter valid estimated fees; maximum must be at least the minimum.');
       return;
     }
+    final averageDuration = int.tryParse(averageMinutes.text.trim());
+    if (averageDuration == null || averageDuration < 1 || averageDuration > 240) {
+      showMessage(context, 'Enter an average consultation time between 1 and 240 minutes.');
+      return;
+    }
+
+    setState(() => _isCreating = true);
+    try {
 
     final normalizedEmail = email.text.trim();
     _selectedAvatarPresetByEmail[normalizedEmail.toLowerCase()] =
@@ -1648,6 +1666,7 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       eveningEnd: '${eveningEnd.text.trim()} $eveningEndPeriod',
       minimumEstimatedFee: minFee,
       maximumEstimatedFee: maxFee,
+      averageMinutes: averageDuration,
     );
     try {
       await FirebaseBackend.instance.saveClinic(
@@ -1665,6 +1684,9 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       MaterialPageRoute(builder: (_) => DoctorCreatedPage(clinic: created)),
       (_) => false,
     );
+    } finally {
+      if (mounted) setState(() => _isCreating = false);
+    }
   }
 
   @override
@@ -2068,12 +2090,45 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                           );
                         },
                       ),
+                      const SizedBox(height: 18),
+                      TextFormField(
+                        controller: averageMinutes,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        validator: (value) {
+                          final minutes = int.tryParse(value?.trim() ?? '');
+                          return minutes == null || minutes < 1 || minutes > 240
+                              ? 'Enter a value from 1 to 240 minutes'
+                              : null;
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Average time per patient (minutes) *',
+                          hintText: 'e.g. 5',
+                          helperText: 'Used to estimate queue turn times.',
+                          prefixIcon: Icon(Icons.timer_outlined),
+                        ),
+                      ),
                       const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
-                          onPressed: create,
-                          child: const Text('Create doctor account and clinic'),
+                          onPressed: _isCreating ? null : create,
+                          child: _isCreating
+                              ? const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    SizedBox(width: 10),
+                                    Text('Creating profile...'),
+                                  ],
+                                )
+                              : const Text('Create doctor account and clinic'),
                         ),
                       ),
                     ],
@@ -2358,7 +2413,6 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
       showMessage(context, 'Could not sign in: $error');
       return;
     }
-    Clinic? doctorClinic;
     if (role == 'Doctor') {
       final match = store.clinics.where(
         (c) => c.email.toLowerCase() == email.text.trim().toLowerCase(),
@@ -2382,7 +2436,6 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
       store.selectedClinicId = match.first.id;
       final doctorProfile = await FirebaseBackend.instance.loadUserProfile();
       match.first.inviteCode = '${doctorProfile?['clinicInviteCode'] ?? ''}';
-      doctorClinic = match.first;
     } else {
       final profile = await FirebaseBackend.instance.loadUserProfile();
       final clinicId = profile?['clinicId'] as String?;
@@ -2398,43 +2451,6 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
       store.staffRole = 'Receptionist';
       store.staffEmail = email.text.trim();
       store.selectedClinicId = clinic.id;
-    }
-    if (doctorClinic != null) {
-      final controller = TextEditingController(
-        text: '${doctorClinic.averageMinutes}',
-      );
-      final saved = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: AppColors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text('Average consultation time'),
-          content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Minutes per patient'),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
-      );
-      final minutes = int.tryParse(controller.text.trim());
-      controller.dispose();
-      if (!mounted || saved != true) return;
-      if (minutes == null || minutes < 1 || minutes > 240) {
-        showMessage(context, 'Enter an average between 1 and 240 minutes.');
-        return;
-      }
-      doctorClinic.averageMinutes = minutes;
-      store.persistClinicSettings(doctorClinic);
     }
     store.notifyChanged();
     if (store.selectedClinicId != null) {
@@ -2887,15 +2903,32 @@ class _StaffDashboardState extends State<StaffDashboard> {
   final store = DemoStore.instance;
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _walkInNameController = TextEditingController();
+  final TextEditingController _walkInPhoneController = TextEditingController();
 
   _DashboardTab _activeTab = _DashboardTab.dashboard;
   _QueueFilter _filter = _QueueFilter.all;
   String? _shownWarningKey;
+  String? _staffProfilePhone;
+  String? _staffProfileName;
+  bool _isRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FirebaseBackend.instance.loadUserProfile().then((profile) {
+      if (!mounted || profile == null) return;
+      setState(() {
+        _staffProfileName = '${profile['name'] ?? ''}';
+        _staffProfilePhone = '${profile['phone'] ?? ''}';
+      });
+    });
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
     _walkInNameController.dispose();
+    _walkInPhoneController.dispose();
     super.dispose();
   }
 
@@ -3057,15 +3090,21 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
   Future<void> _allotWalkIn(String clinicId) async {
     final name = _walkInNameController.text.trim();
+    final phone = _walkInPhoneController.text.replaceAll(RegExp(r'\D'), '');
     if (name.isEmpty) {
       showMessage(context, 'Enter the walk-in patient name.');
       return;
     }
+    if (!RegExp(r'^\d{10}$').hasMatch(phone)) {
+      showMessage(context, 'Enter the walk-in patient’s 10-digit mobile number.');
+      return;
+    }
     try {
-      final visit = await store.addWalkIn(name, clinicId);
+      final visit = await store.addWalkIn(name, clinicId, phone: phone);
       if (visit == null) return;
       final assignedToken = visit.token;
       _walkInNameController.clear();
+      _walkInPhoneController.clear();
       showMessage(
         context,
         'Token #$assignedToken allotted to $name and added to the Live Queue.',
@@ -3154,6 +3193,19 @@ class _StaffDashboardState extends State<StaffDashboard> {
     );
   }
 
+  Future<void> _softRefresh() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await store.loadFirebaseClinics();
+      if (mounted) showMessage(context, 'Clinic and queue data refreshed.');
+    } catch (error) {
+      if (mounted) showMessage(context, 'Could not refresh data: $error');
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _StaffThemedPage(
     child: AnimatedBuilder(
@@ -3232,12 +3284,30 @@ class _StaffDashboardState extends State<StaffDashboard> {
               appBar: isWide
                   ? null
                   : AppBar(
-                      title: Text(
-                        isDoctor
-                            ? 'Doctor Dashboard'
-                            : 'Receptionist Dashboard',
-                      ),
+                      leading: _activeTab == _DashboardTab.dashboard
+                          ? null
+                          : IconButton(
+                              tooltip: 'Back to dashboard',
+                              onPressed: () => setState(
+                                () => _activeTab = _DashboardTab.dashboard,
+                              ),
+                              icon: const Icon(Icons.arrow_back),
+                            ),
+                      title: Text(_headerTitle(isDoctor)),
                       actions: [
+                        IconButton(
+                          tooltip: 'Refresh data',
+                          onPressed: _isRefreshing ? null : _softRefresh,
+                          icon: _isRefreshing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh),
+                        ),
                         _NotificationBellButton(
                           hasAlert: closingWarning != null,
                           onPressed: () {
@@ -3278,6 +3348,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
                             isDoctor: isDoctor,
                             staffEmail: store.staffEmail ?? '',
                             hasAlert: closingWarning != null,
+                            showBack: _activeTab != _DashboardTab.dashboard,
+                            onBack: () => setState(
+                              () => _activeTab = _DashboardTab.dashboard,
+                            ),
+                            isRefreshing: _isRefreshing,
+                            onRefresh: _softRefresh,
                             onBellPressed: () {
                               if (closingWarning != null) {
                                 _openClosingWarningDialog(
@@ -3428,142 +3504,55 @@ class _StaffDashboardState extends State<StaffDashboard> {
     }
   }
 
-  Future<void> _showAddPrescriptionDialog(Clinic clinic) async {
-    final patientName = TextEditingController();
-    final patientPhone = TextEditingController();
-    final prescriptionText = TextEditingController();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add prescription'),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: patientName,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Patient name *',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: patientPhone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Patient mobile number *',
-                    hintText: 'Include country code, e.g. +91',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: prescriptionText,
-                  minLines: 5,
-                  maxLines: 9,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Prescription / medicines and instructions *',
-                    hintText: 'Example:\nMedicine A – 1 tablet, twice daily\nMedicine B – once at night',
-                    alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const Icon(Icons.save_outlined),
-            label: const Text('Save prescription'),
-          ),
-        ],
+  Future<void> _showAddPrescriptionDialog(Clinic clinic, {Visit? visit}) async {
+    final draft = await Navigator.of(context).push<_PrescriptionDraft>(
+      MaterialPageRoute(
+        builder: (_) => _PrescriptionComposerPage(clinic: clinic, visit: visit),
       ),
     );
-    if (saved == true && mounted) {
-      if (patientName.text.trim().isEmpty ||
-          patientPhone.text.trim().isEmpty ||
-          prescriptionText.text.trim().isEmpty) {
-        showMessage(context, 'Enter the patient name, mobile number and prescription details.');
-      } else {
-        try {
-          await FirebaseBackend.instance.addPrescription(
-            clinicId: clinic.id,
-            patientName: patientName.text,
-            patientPhone: patientPhone.text,
-            prescriptionText: prescriptionText.text,
-          );
-          if (mounted) {
-            showMessage(context, 'Prescription saved.');
-            final sendChoice = await showDialog<String>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text('Prescription saved'),
-                content: const Text('Would you like to send it to the patient now?'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, 'later'),
-                    child: const Text('Later'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.pop(dialogContext, 'sms'),
-                    icon: const Icon(Icons.sms_outlined),
-                    label: const Text('SMS'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => Navigator.pop(dialogContext, 'whatsapp'),
-                    icon: const Icon(Icons.chat_outlined),
-                    label: const Text('WhatsApp'),
-                  ),
-                ],
-              ),
-            );
-            if (sendChoice == 'whatsapp' || sendChoice == 'sms') {
-              await _sendPrescriptionToPatient({
-                'patientName': patientName.text.trim(),
-                'patientPhone': patientPhone.text.trim(),
-                'prescriptionText': prescriptionText.text.trim(),
-              }, whatsapp: sendChoice == 'whatsapp');
-            }
-          }
-        } catch (error) {
-          if (mounted) showMessage(context, 'Could not save prescription: $error');
-        }
+    if (draft == null || !mounted) return;
+    try {
+      final record = await FirebaseBackend.instance.saveStructuredPrescription(
+        clinicId: clinic.id,
+        patientName: draft.patientName,
+        patientPhone: draft.patientPhone,
+        visitDate: visit?.calledAt ?? DateTime.now(),
+        medicines: draft.medicines,
+        notes: draft.notes,
+        patientUid: visit?.patientUid,
+      );
+      if (!mounted) return;
+      if (record['_patientArchiveSaved'] == false) {
+        showMessage(context, 'Saved to the clinic. Patient account copy could not be saved.');
       }
+      try {
+        final pdfBytes = await PrescriptionPdf.build(record);
+        if (pdfBytes.length < 5 ||
+            String.fromCharCodes(pdfBytes.take(5)) != '%PDF-') {
+          throw StateError('Generated bytes are not a valid PDF file.');
+        }
+        if (!mounted) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => _StaffPrescriptionPdfPage(record: record, pdfBytes: pdfBytes),
+          ),
+        );
+      } catch (error) {
+        if (mounted) showMessage(context, 'Prescription saved, but PDF generation failed: $error');
+      }
+    } catch (error) {
+      if (mounted) showMessage(context, 'Could not save prescription: $error');
     }
-    patientName.dispose();
-    patientPhone.dispose();
-    prescriptionText.dispose();
   }
 
-  Future<void> _sendPrescriptionToPatient(
-    Map<String, dynamic> record, {required bool whatsapp}) async {
-    final rawPhone = (record['patientPhone'] ?? '').toString();
-    final digits = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.length < 10) {
-      if (mounted) showMessage(context, 'This prescription has no valid patient number.');
-      return;
-    }
-    final message = 'Prescription for ${record['patientName'] ?? 'Patient'}\n\n'
-        '${record['prescriptionText'] ?? ''}';
-    final Uri uri = whatsapp
-        ? Uri.parse('https://wa.me/$digits?text=${Uri.encodeComponent(message)}')
-        : Uri(scheme: 'sms', path: rawPhone, queryParameters: {'body': message});
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) {
-      showMessage(context, whatsapp
-          ? 'Could not open WhatsApp. Check that it is available on this device.'
-          : 'Could not open the SMS app on this device.');
+  Future<void> _sharePrescriptionPdf(Map<String, dynamic> record) async {
+    try {
+      await Printing.sharePdf(
+        bytes: await PrescriptionPdf.build(record),
+        filename: PrescriptionPdf.filename(record),
+      );
+    } catch (error) {
+      if (mounted) showMessage(context, 'Could not share prescription PDF: $error');
     }
   }
 
@@ -3678,14 +3667,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
                             runSpacing: 8,
                             children: [
                               OutlinedButton.icon(
-                                onPressed: () => _sendPrescriptionToPatient(record, whatsapp: true),
-                                icon: const Icon(Icons.chat_outlined),
-                                label: const Text('WhatsApp'),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => _sendPrescriptionToPatient(record, whatsapp: false),
-                                icon: const Icon(Icons.sms_outlined),
-                                label: const Text('SMS'),
+                                onPressed: () => _sharePrescriptionPdf(record),
+                                icon: const Icon(Icons.picture_as_pdf_outlined),
+                                label: const Text('Share PDF'),
                               ),
                             ],
                           ),
@@ -3715,6 +3699,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
     final canCallNext =
         clinic.queueEnabled &&
         clinic.isWithinConsultationHours &&
+        calledVisits.isEmpty &&
         waitingVisits.isNotEmpty;
 
     return Column(
@@ -4252,6 +4237,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
     final canCallNext =
         clinic.queueEnabled &&
         clinic.isWithinConsultationHours &&
+        calledVisits.isEmpty &&
         waitingVisits.isNotEmpty;
 
     return _PortalSurfaceCard(
@@ -4280,7 +4266,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
                   Text(
                     isDoctor
                         ? 'Incoming online bookings and walk-in tokens allotted by the receptionist.'
-                        : 'Live incoming queue. Mark absent patients to discard their token.',
+                        : 'Live incoming queue. Cancel a patient if they will not attend.',
                     style: const TextStyle(
                       color: AppColors.bodyText,
                       fontSize: 13,
@@ -4350,7 +4336,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
                 onTap: () => setState(() => _filter = _QueueFilter.completed),
               ),
               _FilterChipButton(
-                label: 'Absent / Discarded (${skippedVisits.length})',
+                label: 'Cancelled (${skippedVisits.length})',
                 selected: _filter == _QueueFilter.skipped,
                 onTap: () => setState(() => _filter = _QueueFilter.skipped),
               ),
@@ -4371,6 +4357,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
                       visit: visit,
                       isDoctor: isDoctor,
                       clinic: clinic,
+                      onPrescribe: isDoctor && visit.status == VisitStatus.called
+                          ? () => _showAddPrescriptionDialog(clinic, visit: visit)
+                          : null,
                     ),
                   )
                   .toList(),
@@ -4449,15 +4438,33 @@ class _StaffDashboardState extends State<StaffDashboard> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final narrow = constraints.maxWidth < 560;
-                  final input = TextField(
-                    controller: _walkInNameController,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _allotWalkIn(clinic.id),
-                    decoration: InputDecoration(
-                      labelText: 'Walk-in patient full name',
-                      hintText: 'Token #$nextAvailableToken will be allotted',
-                      prefixIcon: const Icon(Icons.person_add_alt_1_outlined),
-                    ),
+                  final input = Column(
+                    children: [
+                      TextField(
+                        controller: _walkInNameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Walk-in patient full name',
+                          prefixIcon: Icon(Icons.person_add_alt_1_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _walkInPhoneController,
+                        keyboardType: TextInputType.phone,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
+                        ],
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _allotWalkIn(clinic.id),
+                        decoration: const InputDecoration(
+                          labelText: 'Patient mobile number',
+                          hintText: '10-digit number for prescription link',
+                          prefixIcon: Icon(Icons.phone_android_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   );
                   final button = FilledButton.icon(
                     onPressed: () => _allotWalkIn(clinic.id),
@@ -4519,6 +4526,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
                     visit: visit,
                     isDoctor: isDoctor,
                     clinic: clinic,
+                    onPrescribe: isDoctor && visit.status == VisitStatus.called
+                        ? () => _showAddPrescriptionDialog(clinic, visit: visit)
+                        : null,
                   ),
                 ),
             ],
@@ -4947,6 +4957,83 @@ class _StaffDashboardState extends State<StaffDashboard> {
     ],
   );
 
+  Future<void> _editStaffProfile(Clinic clinic, {required bool isDoctor}) async {
+    final profile = await FirebaseBackend.instance.loadUserProfile();
+    final name = TextEditingController(
+      text: '${profile?['name'] ?? FirebaseBackend.instance.currentUser?.displayName ?? ''}',
+    );
+    final phone = TextEditingController(
+      text: '${profile?['phone'] ?? (isDoctor ? clinic.phone : '')}',
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit profile'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Full name'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 10,
+                decoration: const InputDecoration(labelText: 'Mobile number'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Save changes'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true && mounted) {
+      final normalizedName = name.text.trim();
+      final normalizedPhone = phone.text.trim();
+      if (normalizedName.isEmpty || normalizedPhone.length != 10) {
+        showMessage(context, 'Enter a name and a valid 10-digit mobile number.');
+      } else {
+        try {
+          await FirebaseBackend.instance.updateStaffProfile(
+            clinicId: clinic.id,
+            name: normalizedName,
+            phone: normalizedPhone,
+            isDoctor: isDoctor,
+          );
+          if (isDoctor) {
+            clinic.doctorName = normalizedName;
+            clinic.phone = normalizedPhone;
+          }
+          setState(() {
+            _staffProfileName = normalizedName;
+            _staffProfilePhone = normalizedPhone;
+          });
+          store.notifyChanged();
+          if (mounted) showMessage(context, 'Profile updated.');
+        } catch (error) {
+          if (mounted) showMessage(context, 'Could not update profile: $error');
+        }
+      }
+    }
+    name.dispose();
+    phone.dispose();
+  }
+
   Widget _buildProfilePage({
     required Clinic clinic,
     required bool isDoctor,
@@ -4965,7 +5052,11 @@ class _StaffDashboardState extends State<StaffDashboard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isDoctor ? clinic.doctorName : 'Clinic Receptionist',
+                    isDoctor
+                        ? clinic.doctorName
+                        : (_staffProfileName?.isNotEmpty == true
+                              ? _staffProfileName!
+                              : 'Clinic Receptionist'),
                     style: const TextStyle(
                       color: AppColors.darkNavy,
                       fontSize: 20,
@@ -4987,6 +5078,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: () => _editStaffProfile(clinic, isDoctor: isDoctor),
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Edit profile'),
+        ),
         const Divider(height: 28),
         Wrap(
           spacing: 24,
@@ -5001,7 +5098,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
               value: isDoctor ? 'Doctor' : 'Receptionist',
             ),
             _DetailItem(label: 'Clinic', value: clinic.clinicName),
-            _DetailItem(label: 'Contact Number', value: clinic.phone),
+            _DetailItem(
+              label: 'Contact Number',
+              value: isDoctor ? clinic.phone : (_staffProfilePhone ?? '—'),
+            ),
             _DetailItem(label: 'Address', value: clinic.address),
           ],
         ),
@@ -5151,6 +5251,10 @@ class _TopWebsiteBar extends StatelessWidget {
     required this.isDoctor,
     required this.staffEmail,
     required this.hasAlert,
+    required this.showBack,
+    required this.onBack,
+    required this.isRefreshing,
+    required this.onRefresh,
     required this.onBellPressed,
   });
 
@@ -5159,6 +5263,10 @@ class _TopWebsiteBar extends StatelessWidget {
   final bool isDoctor;
   final String staffEmail;
   final bool hasAlert;
+  final bool showBack;
+  final VoidCallback onBack;
+  final bool isRefreshing;
+  final VoidCallback onRefresh;
   final VoidCallback onBellPressed;
 
   @override
@@ -5171,6 +5279,12 @@ class _TopWebsiteBar extends StatelessWidget {
     ),
     child: Row(
       children: [
+        if (showBack)
+          IconButton(
+            tooltip: 'Back to dashboard',
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back, color: AppColors.darkNavy),
+          ),
         Expanded(
           child: Text(
             title,
@@ -5204,6 +5318,17 @@ class _TopWebsiteBar extends StatelessWidget {
           ],
         ),
         const SizedBox(width: 14),
+        IconButton(
+          tooltip: 'Refresh data',
+          onPressed: isRefreshing ? null : onRefresh,
+          icon: isRefreshing
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh, color: AppColors.darkNavy),
+        ),
         _NotificationBellButton(hasAlert: hasAlert, onPressed: onBellPressed),
       ],
     ),
@@ -5593,19 +5718,687 @@ class _DetailItem extends StatelessWidget {
   );
 }
 
+class _PrescriptionDraft {
+  const _PrescriptionDraft({required this.patientName, required this.patientPhone, required this.medicines, required this.notes});
+  final String patientName;
+  final String patientPhone;
+  final List<Map<String, dynamic>> medicines;
+  final String notes;
+}
+
+class _PrescriptionComposerPage extends StatefulWidget {
+  const _PrescriptionComposerPage({required this.clinic, this.visit});
+  final Clinic clinic;
+  final Visit? visit;
+
+  @override
+  State<_PrescriptionComposerPage> createState() => _PrescriptionComposerPageState();
+}
+
+class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
+  late final TextEditingController _patientName;
+  late final TextEditingController _patientPhone;
+  late final TextEditingController _notes;
+  final List<_PrescriptionMedicineRowState> _medicineRows = [_PrescriptionMedicineRowState()];
+  List<String> _suggestions = [];
+  List<MedicineCatalogEntry> _catalog = [];
+  bool _loadingSuggestions = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _patientName = TextEditingController(text: widget.visit?.patientName ?? '');
+    _patientPhone = TextEditingController(text: widget.visit?.patientPhone ?? '');
+    _notes = TextEditingController();
+    MedicineCatalog.load().then((items) {
+      if (mounted) setState(() => _catalog = items);
+    }).catchError((_) {});
+    FirebaseBackend.instance.loadMedicineSuggestions(widget.clinic.id).then((items) {
+      if (mounted) setState(() { _suggestions = items; _loadingSuggestions = false; });
+    }).catchError((_) {
+      if (mounted) setState(() => _loadingSuggestions = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _patientName.dispose();
+    _patientPhone.dispose();
+    _notes.dispose();
+    for (final row in _medicineRows) { row.dispose(); }
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> _collectMedicines() {
+    final result = <Map<String, dynamic>>[];
+    for (final row in _medicineRows) {
+      final name = row.name.text.trim();
+      final daysText = row.days.text.trim();
+      final days = int.tryParse(daysText);
+      final hasDose = row.morning || row.afternoon || row.evening;
+      if (name.isEmpty && daysText.isEmpty && !hasDose) continue;
+      if (name.isEmpty || days == null || days < 1 || !hasDose) {
+        throw const FormatException('For each medicine, enter its name, select dose times, and enter the number of days.');
+      }
+      final dosage = '${row.morning ? 1 : 0}-${row.afternoon ? 1 : 0}-${row.evening ? 1 : 0}';
+      result.add({
+        'name': name,
+        'dosage': dosage,
+        'frequency': '',
+        'duration': '$days days',
+        'instructions': '',
+        'days': '$days',
+        'morning': row.morning,
+        'afternoon': row.afternoon,
+        'evening': row.evening,
+      });
+    }
+    if (result.isEmpty) throw const FormatException('Enter at least one medicine.');
+    return result;
+  }
+
+  void _submit() {
+    if (_patientName.text.trim().isEmpty || _patientPhone.text.trim().isEmpty) {
+      showMessage(context, 'Enter the patient name and mobile number.');
+      return;
+    }
+    try {
+      Navigator.pop(context, _PrescriptionDraft(
+        patientName: _patientName.text.trim(),
+        patientPhone: _patientPhone.text.trim(),
+        medicines: _collectMedicines(),
+        notes: _notes.text.trim(),
+      ));
+    } on FormatException catch (error) {
+      showMessage(context, error.message.toString());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.visit == null ? 'New prescription' : 'Prescribe for ${widget.visit!.patientName}')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: ListView(padding: const EdgeInsets.all(24), children: [
+            Text('Patient details', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Wrap(spacing: 14, runSpacing: 12, children: [
+              SizedBox(width: 360, child: TextField(controller: _patientName, readOnly: widget.visit != null, decoration: const InputDecoration(labelText: 'Patient name', border: OutlineInputBorder()))),
+              SizedBox(width: 280, child: TextField(controller: _patientPhone, readOnly: widget.visit != null && widget.visit!.patientPhone.isNotEmpty, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number', border: OutlineInputBorder()))),
+            ]),
+            const SizedBox(height: 24),
+            Text('Medicines and dosage', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            if (_loadingSuggestions) const LinearProgressIndicator(),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                columnWidths: const {
+                  0: FixedColumnWidth(360),
+                  1: FixedColumnWidth(100),
+                  2: FixedColumnWidth(100),
+                  3: FixedColumnWidth(100),
+                  4: FixedColumnWidth(120),
+                },
+                border: TableBorder(horizontalInside: BorderSide(color: AppColors.border)),
+                children: [
+                  TableRow(decoration: const BoxDecoration(color: AppColors.background), children: [
+                    _prescriptionHeader('Medicine'),
+                    _prescriptionHeader('Morning'),
+                    _prescriptionHeader('Afternoon'),
+                    _prescriptionHeader('Evening'),
+                    _prescriptionHeader('Days'),
+                  ]),
+                  for (var index = 0; index < _medicineRows.length; index++)
+                    _medicineTableRow(_medicineRows[index], index),
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _medicineRows.add(_PrescriptionMedicineRowState())),
+                icon: const Icon(Icons.add),
+                label: const Text('Add another row'),
+              ),
+            ),
+            const SizedBox(height: 22),
+            TextField(controller: _notes, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Notes / advice', border: OutlineInputBorder(), alignLabelWithHint: true)),
+            const SizedBox(height: 22),
+            Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.save_outlined), label: const Text('Save prescription and generate PDF'))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _prescriptionHeader(String text) => Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.darkNavy)),
+      );
+
+  TableRow _medicineTableRow(_PrescriptionMedicineRowState row, int index) => TableRow(children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: row.name,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) => setState(() => row.showSuggestions = true),
+                decoration: InputDecoration(
+                  hintText: 'Medicine ${index + 1}',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixIcon: const Icon(Icons.search, size: 18),
+                ),
+              ),
+              if (row.showSuggestions && row.name.text.isNotEmpty)
+                _medicineSuggestions(row),
+            ],
+          ),
+        ),
+        _doseCheckbox(row.morning, (value) => setState(() => row.morning = value)),
+        _doseCheckbox(row.afternoon, (value) => setState(() => row.afternoon = value)),
+        _doseCheckbox(row.evening, (value) => setState(() => row.evening = value)),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: TextField(
+            controller: row.days,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            decoration: const InputDecoration(hintText: 'Days', border: OutlineInputBorder(), isDense: true),
+          ),
+        ),
+      ]);
+
+  Widget _medicineSuggestions(_PrescriptionMedicineRowState row) {
+    final specialty = MedicineCatalog.specialtyKey(
+      widget.clinic.specialityCategory.isEmpty
+          ? widget.clinic.speciality
+          : widget.clinic.specialityCategory,
+    );
+    final suggestions = MedicineCatalog.suggestions(
+      query: row.name.text,
+      specialty: specialty,
+      catalog: _catalog,
+      doctorHistory: _suggestions,
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      constraints: const BoxConstraints(maxHeight: 220),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: suggestions.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.all(10),
+              child: Text('No matching medicines in this clinic catalog.'),
+            )
+          : ListView.builder(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              itemCount: suggestions.length,
+              itemBuilder: (context, suggestionIndex) {
+                final name = suggestions[suggestionIndex];
+                return InkWell(
+                  onTap: () => setState(() {
+                    row.name.text = name;
+                    row.showSuggestions = false;
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    child: Text(name),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _doseCheckbox(bool value, ValueChanged<bool> onChanged) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: Checkbox(value: value, onChanged: (next) => onChanged(next ?? false))),
+      );
+}
+
+class _PrescriptionMedicineRowState {
+  final name = TextEditingController();
+  final days = TextEditingController();
+  bool showSuggestions = false;
+  bool morning = false;
+  bool afternoon = false;
+  bool evening = false;
+
+  void dispose() {
+    name.dispose();
+    days.dispose();
+  }
+}
+
+class _StaffPrescriptionPdfPage extends StatelessWidget {
+  const _StaffPrescriptionPdfPage({required this.record, required this.pdfBytes});
+  final Map<String, dynamic> record;
+  final Uint8List pdfBytes;
+
+  Future<void> _sendPdfToWhatsApp(BuildContext context) async {
+    final patientUid = '${record['patientUid'] ?? ''}'.trim();
+    final patientCopySaved = record['_patientArchiveSaved'] != false;
+    final patientPhone = '${record['patientPhone'] ?? ''}'.trim();
+    if (patientPhone.isEmpty || (patientUid.isNotEmpty && !patientCopySaved)) {
+      showMessage(
+        context,
+        patientPhone.isEmpty
+            ? 'A patient mobile number is not linked to this prescription. Save the PDF and share it manually.'
+            : 'The patient copy is not available yet. Ask the patient to sign in to their account, then retry after the prescription is saved there.',
+      );
+      return;
+    }
+    late final Uri whatsappUri;
+    try {
+      final rawPhone = '${record['patientPhone'] ?? ''}';
+      var phone = rawPhone.replaceAll(RegExp(r'\D'), '');
+      if (phone.length == 10) phone = '91$phone';
+      if (phone.length < 10) {
+        throw StateError('The patient mobile number is invalid.');
+      }
+      final prescriptionId = '${record['id'] ?? ''}'.trim();
+      if (prescriptionId.isEmpty) {
+        throw StateError('This prescription has no saved record ID, so a private link cannot be created.');
+      }
+      final appUrl = Uri.https(
+        'avishkar1.web.app',
+        '/',
+        {
+          'clinic': '${record['clinicId'] ?? ''}',
+          'prescription': prescriptionId,
+        },
+      ).toString();
+      final patientName = '${record['patientName'] ?? 'Patient'}'.trim();
+      final clinicName = '${record['clinicName'] ?? 'the clinic'}'.trim();
+      final message = 'Hi $patientName, your prescription from $clinicName is ready.\n'
+          'Open your prescription here:\n$appUrl\n'
+          'Create or sign in to your Avishkar patient account and enter the same mobile number you gave the clinic to view and download it.';
+      whatsappUri = Uri.https('wa.me', '/$phone', {'text': message});
+    } catch (error) {
+      showMessage(context, 'Could not prepare the WhatsApp message: $error');
+      return;
+    }
+    var patientOptedIn = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Share prescription link on WhatsApp?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('A private link will open this prescription. The patient must create or sign in to a patient account and enter the same number given to the clinic before viewing it. No SMS code is used.'),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: patientOptedIn,
+                onChanged: (value) => setDialogState(() => patientOptedIn = value ?? false),
+                title: const Text('The patient agreed to receive clinic messages on WhatsApp.'),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            Link(
+              uri: patientOptedIn ? whatsappUri : null,
+              target: LinkTarget.blank,
+              builder: (linkContext, followLink) => FilledButton.icon(
+                onPressed: followLink == null
+                    ? null
+                    : () {
+                        followLink();
+                        Navigator.pop(dialogContext, true);
+                      },
+                icon: const Icon(Icons.send_outlined),
+                label: const Text('Open WhatsApp'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    showMessage(context, 'WhatsApp opened in a new tab with the patient portal link. Review the message and tap Send.');
+  }
+
+  Future<void> _share(BuildContext context) async {
+    try {
+      if (kIsWeb) {
+        final downloaded = await browser_download.downloadPdf(
+          pdfBytes,
+          PrescriptionPdf.filename(record),
+        );
+        if (context.mounted) {
+          showMessage(
+            context,
+            downloaded
+                ? 'PDF downloaded. Open it from browser downloads to view or share it.'
+                : 'The browser could not download this PDF.',
+          );
+        }
+        return;
+      }
+      final shared = await Printing.sharePdf(
+        bytes: pdfBytes,
+        filename: PrescriptionPdf.filename(record),
+      );
+      if (context.mounted) {
+        if (!shared) {
+          showMessage(context, 'PDF is ready. Use Print / Save PDF to save a copy.');
+        }
+      }
+    } catch (error) {
+      if (context.mounted) showMessage(context, 'Could not share the PDF: $error');
+    }
+  }
+
+  Future<void> _printOrSave(BuildContext context) async {
+    try {
+      if (kIsWeb) {
+        final opened = browser_download.openPdf(pdfBytes);
+        if (opened) {
+          showMessage(context, 'Prescription opened in a new tab. Use the PDF viewer’s print or save controls.');
+          return;
+        }
+        final downloaded = await browser_download.downloadPdf(
+          pdfBytes,
+          PrescriptionPdf.filename(record),
+        );
+        if (context.mounted) {
+          showMessage(
+            context,
+            downloaded
+                ? 'The browser blocked the PDF tab, so the prescription was downloaded. Open it to print or save.'
+                : 'The browser could not open or download the PDF.',
+          );
+        }
+        return;
+      }
+      await Printing.layoutPdf(
+        name: PrescriptionPdf.filename(record),
+        onLayout: (_) async => pdfBytes,
+      );
+    } catch (error) {
+      if (context.mounted) showMessage(context, 'Could not open PDF save/print: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Prescription PDF'),
+      actions: [
+        IconButton(tooltip: 'Share prescription link on WhatsApp', icon: const Icon(Icons.send_to_mobile_outlined), onPressed: () => _sendPdfToWhatsApp(context)),
+        IconButton(tooltip: 'Print or save PDF', icon: const Icon(Icons.print_outlined), onPressed: () => _printOrSave(context)),
+        IconButton(tooltip: kIsWeb ? 'Download PDF' : 'Share PDF', icon: const Icon(Icons.share_outlined), onPressed: () => _share(context)),
+      ],
+    ),
+    body: ColoredBox(
+      color: Colors.white,
+      child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820),
+        child: _PrescriptionDocumentPreview(record: record),
+      ),
+      ),
+    ),
+  );
+}
+
+class _PrescriptionDocumentPreview extends StatelessWidget {
+  const _PrescriptionDocumentPreview({
+    required this.record,
+  });
+
+  final Map<String, dynamic> record;
+
+  DateTime? get _visitDate {
+    final value = record['visitDate'] ?? record['createdAt'];
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final medicines = PrescriptionPdf.medicinesFor(record);
+    final visitDate = _visitDate;
+    final dateText = visitDate == null
+        ? 'Not recorded'
+        : MaterialLocalizations.of(context).formatMediumDate(visitDate);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 740),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: AppColors.border),
+              boxShadow: const [
+                BoxShadow(color: Color(0x14000000), blurRadius: 14),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: AppColors.darkNavy,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${record['clinicName'] ?? 'Clinic'}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'Dr. ${record['doctorName'] ?? ''}',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      if ('${record['clinicAddress'] ?? ''}'.trim().isNotEmpty)
+                        Text(
+                          '${record['clinicAddress']}',
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'PRESCRIPTION',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                Table(
+                  border: TableBorder.all(color: Colors.grey.shade400),
+                  columnWidths: const {
+                    0: FlexColumnWidth(1.3),
+                    1: FlexColumnWidth(2.2),
+                  },
+                  children: [
+                    _fallbackDetailRow('Patient name', '${record['patientName'] ?? ''}'),
+                    _fallbackDetailRow('Mobile number', '${record['patientPhone'] ?? ''}'),
+                    _fallbackDetailRow('Visit date', dateText),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Medicines and dose schedule',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Table(
+                    defaultColumnWidth: const IntrinsicColumnWidth(),
+                    border: TableBorder.all(color: Colors.grey.shade300),
+                    children: [
+                      _fallbackMedicineRow(
+                        const ['Medicine', 'Morning', 'Afternoon', 'Evening', 'Days'],
+                        header: true,
+                      ),
+                      for (final medicine in medicines)
+                        _fallbackMedicineRow([
+                          medicine['name'] ?? '',
+                          medicine['morning'] == 'true' ? '✓' : '',
+                          medicine['afternoon'] == 'true' ? '✓' : '',
+                          medicine['evening'] == 'true' ? '✓' : '',
+                          medicine['days']!.isNotEmpty
+                              ? medicine['days']!
+                              : medicine['duration']!,
+                        ]),
+                    ],
+                  ),
+                ),
+                if ('${record['notes'] ?? ''}'.trim().isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Notes / advice',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text('${record['notes']}'),
+                ],
+                const SizedBox(height: 36),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: 170,
+                    child: Column(
+                      children: [
+                        Divider(color: Colors.black54),
+                        Text("Doctor's signature"),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'This is the prescription document preview. Use Download PDF or Print / Save PDF in the top bar for the generated PDF file.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.bodyText,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  TableRow _fallbackDetailRow(String label, String value) => TableRow(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(9),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Padding(padding: const EdgeInsets.all(9), child: Text(value)),
+        ],
+      );
+
+  TableRow _fallbackMedicineRow(List<String> values, {bool header = false}) =>
+      TableRow(
+        decoration: header ? const BoxDecoration(color: AppColors.background) : null,
+        children: [
+          for (final value in values)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontWeight: header ? FontWeight.bold : FontWeight.normal,
+                  color: header ? AppColors.primary : Colors.black87,
+                ),
+              ),
+            ),
+        ],
+      );
+}
+
 class StaffVisitCard extends StatelessWidget {
   const StaffVisitCard({
     super.key,
     required this.visit,
     required this.isDoctor,
     required this.clinic,
+    this.onPrescribe,
   });
 
   final Visit visit;
   final bool isDoctor;
   final Clinic clinic;
+  final VoidCallback? onPrescribe;
 
   void _completeConsultation(DemoStore store) => store.completeVisit(visit);
+
+  Future<void> _changeVisitStatus(
+    BuildContext context,
+    DemoStore store,
+    VisitStatus nextStatus,
+  ) async {
+    final previousStatus = visit.status;
+    visit.status = nextStatus;
+    store.notifyChanged();
+    try {
+      await FirebaseBackend.instance.updateVisitStatus(
+        clinicId: visit.clinicId,
+        visitId: visit.id,
+        status: nextStatus.name,
+      );
+    } catch (error) {
+      visit.status = previousStatus;
+      store.notifyChanged();
+      if (context.mounted) {
+        showMessage(context, 'Could not update this patient: $error');
+      }
+    }
+  }
 
   void _showPatientHistory(BuildContext context, DemoStore store) {
     final history = store.patientHistoryForClinic(
@@ -5655,6 +6448,16 @@ class StaffVisitCard extends StatelessWidget {
     final store = DemoStore.instance;
     final statusColor = _staffStatusColor(visit.status);
     final statusText = _staffStatusLabel(visit.status);
+    final queueVisits = store.visitsFor(clinic.id);
+    final hasCurrentConsultation = queueVisits.any(
+      (queuedVisit) => queuedVisit.status == VisitStatus.called,
+    );
+    final nextWaiting = queueVisits
+        .where((queuedVisit) => queuedVisit.status == VisitStatus.waiting)
+        .firstOrNull;
+    final canCallThisVisit = !hasCurrentConsultation &&
+        nextWaiting?.id == visit.id &&
+        visit.status == VisitStatus.waiting;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -5677,7 +6480,7 @@ class StaffVisitCard extends StatelessWidget {
             spacing: 12,
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
+            alignment: WrapAlignment.start,
             children: [
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -5752,7 +6555,7 @@ class StaffVisitCard extends StatelessWidget {
             children: [
               if (visit.status == VisitStatus.waiting)
                 OutlinedButton.icon(
-                  onPressed: () => store.callVisit(visit),
+                  onPressed: canCallThisVisit ? () => store.callVisit(visit) : null,
                   icon: const Icon(Icons.campaign_outlined, size: 16),
                   label: const Text('Call patient'),
                 ),
@@ -5764,6 +6567,12 @@ class StaffVisitCard extends StatelessWidget {
                   onPressed: () => _completeConsultation(store),
                   icon: const Icon(Icons.check, size: 16),
                   label: const Text('Mark consultation completed'),
+                ),
+              if (onPrescribe != null)
+                OutlinedButton.icon(
+                  onPressed: onPrescribe,
+                  icon: const Icon(Icons.medication_outlined, size: 16),
+                  label: const Text('Prescribe'),
                 ),
               if (isDoctor && visit.patientEmail.isNotEmpty)
                 OutlinedButton.icon(
@@ -5780,31 +6589,21 @@ class StaffVisitCard extends StatelessWidget {
                       color: AppColors.cancelled.withValues(alpha: 0.45),
                     ),
                   ),
-                  onPressed: () {
-                    visit.status = VisitStatus.skipped;
-                    FirebaseBackend.instance.updateVisitStatus(
-                      clinicId: visit.clinicId,
-                      visitId: visit.id,
-                      status: 'skipped',
-                    );
-                    store.notifyChanged();
-                  },
-                  icon: const Icon(Icons.person_off_outlined, size: 16),
-                  label: Text(
-                    isDoctor ? 'Mark absent' : 'Mark absent (discard)',
+                  onPressed: () => _changeVisitStatus(
+                    context,
+                    store,
+                    VisitStatus.skipped,
                   ),
+                  icon: const Icon(Icons.person_off_outlined, size: 16),
+                  label: const Text('Cancel patient'),
                 ),
               if (visit.status == VisitStatus.skipped)
                 OutlinedButton.icon(
-                  onPressed: () {
-                    visit.status = VisitStatus.waiting;
-                    FirebaseBackend.instance.updateVisitStatus(
-                      clinicId: visit.clinicId,
-                      visitId: visit.id,
-                      status: 'waiting',
-                    );
-                    store.notifyChanged();
-                  },
+                  onPressed: () => _changeVisitStatus(
+                    context,
+                    store,
+                    VisitStatus.waiting,
+                  ),
                   icon: const Icon(Icons.undo, size: 16),
                   label: const Text('Rejoin queue'),
                 ),

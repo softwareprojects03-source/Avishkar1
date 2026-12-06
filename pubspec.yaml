@@ -42,6 +42,9 @@ dependencies:
   google_sign_in: ^7.2.0
   cloud_functions: ^7.1.0
   http: ^1.6.0
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -64,6 +67,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/data/medicine_catalog.json
+    - assets/data/clinic_medicines_200_plus.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

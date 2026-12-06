@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'firebase_backend.dart';
 
@@ -64,13 +65,13 @@ class Clinic {
            };
 
   final String id;
-  final String doctorName;
+  String doctorName;
   final String clinicName;
   final String speciality;
   final String specialityCategory;
   final String qualification;
   final String address;
-  final String phone;
+  String phone;
   final String email;
   final String profilePhoto;
   final String clinicPhoto;
@@ -318,6 +319,7 @@ class Visit {
     required this.createdAt,
     this.patientEmail = '',
     this.patientPhone = '',
+    this.patientUid,
     this.registeredPatient = false,
     this.status = VisitStatus.waiting,
     this.estimatedTurnAt,
@@ -347,6 +349,7 @@ class Visit {
       patientName: '${data['patientName'] ?? 'Patient'}',
       patientEmail: '${data['patientEmail'] ?? ''}',
       patientPhone: '${data['patientPhone'] ?? ''}',
+      patientUid: data['patientUid'] as String?,
       clinicId: clinicId,
       sessionId: sessionId,
       token: (data['token'] as num?)?.toInt() ?? int.tryParse(id) ?? 0,
@@ -371,6 +374,7 @@ class Visit {
   final DateTime createdAt;
   final String patientEmail;
   final String patientPhone;
+  final String? patientUid;
   final bool registeredPatient;
   final DateTime? estimatedTurnAt;
   final DateTime? expiresAt;
@@ -408,9 +412,10 @@ class DemoStore extends ChangeNotifier {
   String? selectedClinicId;
   Timer? _expiryTimer;
   Timer? _queueRefreshTimer;
-  final Map<String, int> _consultationSamples = {};
   final Map<String, List<PatientNotice>> _patientNotices = {};
   final Map<String, Set<int>> _notifiedArrivalThresholds = {};
+  final Map<String, VisitStatus> _knownPatientVisitStatuses = {};
+  String? _turnCallMessage;
   StreamSubscription? _clinicSubscription;
   final Map<String, StreamSubscription> _visitSubscriptions = {};
   final Map<String, StreamSubscription> _detailSubscriptions = {};
@@ -505,6 +510,8 @@ class DemoStore extends ChangeNotifier {
     _detailVisits.clear();
     _activeSessionIds.clear();
     _patientHistory.clear();
+    _knownPatientVisitStatuses.clear();
+    _turnCallMessage = null;
     visits.clear();
     notifyListeners();
   }
@@ -596,6 +603,21 @@ class DemoStore extends ChangeNotifier {
               final clinicId = data['clinicId'] as String?;
               if (clinicId == null) continue;
               final details = Visit.fromFirestore(doc.id, clinicId, data);
+              final statusKey = '${clinicId}_${details.id}';
+              final previousStatus = _knownPatientVisitStatuses[statusKey];
+              if ((previousStatus == VisitStatus.waiting ||
+                      previousStatus == null) &&
+                  details.status == VisitStatus.called) {
+                const message = 'It’s your turn. Please go in to see the doctor.';
+                _turnCallMessage = message;
+                _addNotice(patientEmail ?? '', message);
+                unawaited(
+                  SystemSound.play(SystemSoundType.alert).catchError(
+                    (Object _) {},
+                  ),
+                );
+              }
+              _knownPatientVisitStatuses[statusKey] = details.status;
               _patientHistory.putIfAbsent(clinicId, () => []).add(details);
               if (details.sessionId == _activeSessionIds[clinicId]) {
                 _detailVisits.putIfAbsent(clinicId, () => {})[details.id] = details;
@@ -615,7 +637,16 @@ class DemoStore extends ChangeNotifier {
     }
   }
 
-  void startPatientVisitSync() => _watchPatientVisits();
+  void startPatientVisitSync() {
+    _watchPatientVisits();
+    _ensureQueueRefresh();
+  }
+
+  String? takeTurnCallMessage() {
+    final message = _turnCallMessage;
+    _turnCallMessage = null;
+    return message;
+  }
 
   List<PatientNotice> patientNotices() => List.unmodifiable(
     _patientNotices[(patientEmail ?? '').toLowerCase()] ?? const [],
@@ -691,11 +722,13 @@ class DemoStore extends ChangeNotifier {
       clinicId,
     ).where((v) => v.status == VisitStatus.called).toList();
     final active = called.isEmpty ? null : called.first;
-    final waiting = visitsFor(
-      clinicId,
-    ).where((v) => v.status == VisitStatus.waiting).length;
+    final waitingVisits = visitsFor(clinicId)
+        .where((v) => v.status == VisitStatus.waiting)
+        .toList();
+    final waiting = waitingVisits.length;
     final average = clinicById(clinicId)?.averageMinutes ?? 10;
-    if (active == null) return 10 + waiting * average;
+    if (active == null && waitingVisits.isEmpty) return 10;
+    if (active == null) return estimatedWait(waitingVisits.first) + waiting * average;
     return _activeRemaining(active) + waiting * average;
   }
 
@@ -808,23 +841,6 @@ class DemoStore extends ChangeNotifier {
       ).where((v) => v.status == VisitStatus.waiting))
         v.id: estimatedWait(v),
     };
-    final started = visit.calledAt;
-    final clinic = clinicById(visit.clinicId);
-    if (started != null && clinic != null) {
-      final actual = DateTime.now()
-          .difference(started)
-          .inMinutes
-          .clamp(1, 240)
-          .toInt();
-      final count = _consultationSamples[clinic.id] ?? 0;
-      clinic.averageMinutes =
-          ((clinic.averageMinutes * count + actual) / (count + 1))
-              .round()
-              .clamp(1, 240)
-              .toInt();
-      _consultationSamples[clinic.id] = count + 1;
-      persistClinicSettings(clinic);
-    }
     visit.status = VisitStatus.completed;
     visit.completedAt = DateTime.now();
     if (!_useLocalQueueForTesting) {
@@ -886,10 +902,28 @@ class DemoStore extends ChangeNotifier {
     final calledAhead = active != null && active.token < visit.token
         ? _activeRemaining(active)
         : 0;
-    // When nobody is currently being seen, the first waiting patient gets
-    // a 10-minute travel buffer; every patient behind them adds the average
-    // consultation duration.
-    if (active == null) return 10 + waitingAhead * average;
+    // Preserve the initial travel buffer, but anchor later turn estimates to
+    // booking and completion times so early finishes move the queue forward.
+    if (active == null) {
+      final waiting = ordered
+          .where((queuedVisit) => queuedVisit.status == VisitStatus.waiting)
+          .toList();
+      if (waiting.isEmpty) return 0;
+      final firstWaiting = waiting.first;
+      final lastCompleted = visitsFor(visit.clinicId)
+          .where((queuedVisit) => queuedVisit.status == VisitStatus.completed)
+          .map((queuedVisit) => queuedVisit.completedAt)
+          .whereType<DateTime>()
+          .fold<DateTime?>(null, (latest, time) =>
+              latest == null || time.isAfter(latest) ? time : latest);
+      final queueStart = lastCompleted != null &&
+              !lastCompleted.isBefore(firstWaiting.createdAt)
+          ? lastCompleted
+          : firstWaiting.createdAt.add(const Duration(minutes: 10));
+      final scheduled = queueStart.add(Duration(minutes: waitingAhead * average));
+      final seconds = scheduled.difference(DateTime.now()).inSeconds;
+      return seconds <= 0 ? 0 : (seconds + 59) ~/ 60;
+    }
     return calledAhead + waitingAhead * average;
   }
 
@@ -909,6 +943,10 @@ class DemoStore extends ChangeNotifier {
     )) {
       return;
     }
+    final waitingInOrder = visitsFor(visit.clinicId)
+        .where((queuedVisit) => queuedVisit.status == VisitStatus.waiting)
+        .toList();
+    if (waitingInOrder.isEmpty || waitingInOrder.first.id != visit.id) return;
     final oldWaits = {
       for (final v in visitsFor(
         visit.clinicId,
@@ -993,6 +1031,7 @@ class DemoStore extends ChangeNotifier {
     required String eveningEnd,
     int minimumEstimatedFee = 0,
     int maximumEstimatedFee = 0,
+    int averageMinutes = 10,
     Map<int, ClinicDaySchedule>? weeklySchedule,
   }) {
     final clinic = Clinic(
@@ -1015,6 +1054,7 @@ class DemoStore extends ChangeNotifier {
       inviteCode: createInviteCode(),
       minimumEstimatedFee: minimumEstimatedFee,
       maximumEstimatedFee: maximumEstimatedFee,
+      averageMinutes: averageMinutes,
       weeklySchedule: weeklySchedule,
     );
     clinics.add(clinic);
@@ -1086,6 +1126,7 @@ class DemoStore extends ChangeNotifier {
       createdAt: createdAt,
       patientEmail: email,
       patientPhone: phone,
+      patientUid: registered ? FirebaseBackend.instance.currentUser?.uid : null,
       registeredPatient: registered,
       estimatedTurnAt: estimatedTurnAt,
       expiresAt: expiresAt,
@@ -1101,13 +1142,17 @@ class DemoStore extends ChangeNotifier {
     return visit;
   }
 
-  Future<Visit?> addWalkIn(String name, String clinicId) async {
+  Future<Visit?> addWalkIn(
+    String name,
+    String clinicId, {
+    String phone = '',
+  }) async {
     if (name.trim().isEmpty) return null;
     return book(
       name: name,
       clinicId: clinicId,
       email: '',
-      phone: '',
+      phone: phone,
       registered: false,
     );
   }

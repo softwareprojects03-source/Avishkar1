@@ -110,6 +110,17 @@ class _FirebaseSessionGateState extends State<_FirebaseSessionGate> {
 
   Future<Widget> _restoreSession() async {
     final backend = FirebaseBackend.instance;
+    final prescriptionId = widget.isWeb
+        ? Uri.base.queryParameters['prescription']?.trim()
+        : null;
+    final clinicId = widget.isWeb ? Uri.base.queryParameters['clinic']?.trim() : null;
+    if (prescriptionId != null && prescriptionId.isNotEmpty &&
+        clinicId != null && clinicId.isNotEmpty) {
+      return PatientPrescriptionLinkPage(
+        clinicId: clinicId,
+        prescriptionId: prescriptionId,
+      );
+    }
     if (backend.currentUser == null) return _entry();
     try {
       final profile = await backend.loadUserProfile();

@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// Firebase access boundary for authentication and clinic data.
 /// Passwords are handled only by Firebase Authentication and are never stored
@@ -24,6 +26,16 @@ class FirebaseBackend {
   }
 
   User? get currentUser => auth.currentUser;
+
+  static String normalizeIndianPhone(String phone) {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 10) return '+91$digits';
+    if (digits.length == 12 && digits.startsWith('91')) return '+$digits';
+    if (phone.trim().startsWith('+') && digits.length >= 11 && digits.length <= 15) {
+      return '+$digits';
+    }
+    throw StateError('Enter a valid mobile number with its country code.');
+  }
 
   Future<UserCredential> register({
     required String email,
@@ -224,6 +236,28 @@ class FirebaseBackend {
     'maximumEstimatedFee': data['maximumEstimatedFee'],
     'updatedAt': FieldValue.serverTimestamp(),
   });
+
+  Future<void> updateStaffProfile({
+    required String clinicId,
+    required String name,
+    required String phone,
+    required bool isDoctor,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in is required.');
+    await user.updateDisplayName(name.trim());
+    await db.collection('users').doc(user.uid).update({
+      'name': name.trim(),
+      'phone': phone.trim(),
+    });
+    if (isDoctor) {
+      await db.collection('clinics').doc(clinicId).update({
+        'doctorName': name.trim(),
+        'phone': phone.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
 
   Future<String> joinClinic({
     required String inviteCode,
@@ -427,6 +461,307 @@ class FirebaseBackend {
           .map((snapshot) => snapshot.docs
               .map((doc) => {'id': doc.id, ...doc.data()})
               .toList());
+
+  Future<Map<String, dynamic>> sendPrescriptionPdfWhatsApp({
+    required String clinicId,
+    required String prescriptionId,
+    required Uint8List pdfBytes,
+    required bool patientOptedIn,
+  }) async {
+    if (currentUser == null) throw StateError('Sign in is required.');
+    if (!patientOptedIn) {
+      throw StateError('Confirm that the patient agreed to receive WhatsApp messages.');
+    }
+    // Callable requests have a finite payload limit; leave room for base64
+    // expansion and the surrounding JSON envelope.
+    if (pdfBytes.length > 6 * 1024 * 1024 ||
+        String.fromCharCodes(pdfBytes.take(5)) != '%PDF-') {
+      throw StateError('The generated prescription PDF is invalid or too large.');
+    }
+    final callable = FirebaseFunctions.instanceFor(region: 'us-central1')
+        .httpsCallable('sendPrescriptionPdfWhatsApp');
+    late final HttpsCallableResult<dynamic> response;
+    try {
+      response = await callable.call({
+        'clinicId': clinicId,
+        'prescriptionId': prescriptionId,
+        'pdfBase64': base64Encode(pdfBytes),
+        'patientOptedIn': true,
+      });
+    } on FirebaseFunctionsException catch (error) {
+      if (error.code == 'internal') {
+        final serverMessage = error.message?.trim();
+        throw StateError(
+          serverMessage == null || serverMessage.isEmpty || serverMessage == 'internal'
+              ? 'The WhatsApp server function failed internally. Confirm it is deployed and configured, then check Firebase Functions logs.'
+              : serverMessage,
+        );
+      }
+      throw StateError(
+        'WhatsApp send failed (${error.code}): ${error.message ?? 'No server details were returned.'}',
+      );
+    }
+    final data = response.data;
+    if (data is! Map) throw StateError('WhatsApp returned an unreadable response.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<List<String>> loadMedicineSuggestions(String clinicId) async {
+    final snapshot = await db
+        .collection('clinics')
+        .doc(clinicId)
+        .collection('medicineSuggestions')
+        .orderBy('uses', descending: true)
+        .limit(100)
+        .get();
+    return snapshot.docs
+        .map((doc) => '${doc.data()['name'] ?? ''}'.trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> saveStructuredPrescription({
+    required String clinicId,
+    required String patientName,
+    required String patientPhone,
+    required DateTime visitDate,
+    required List<Map<String, dynamic>> medicines,
+    required String notes,
+    String? patientUid,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in is required.');
+    if (patientName.trim().isEmpty || patientPhone.trim().isEmpty) {
+      throw StateError('Enter the patient name and mobile number.');
+    }
+    if (medicines.isEmpty || medicines.any((medicine) =>
+        '${medicine['name'] ?? ''}'.trim().isEmpty ||
+        '${medicine['dosage'] ?? ''}'.trim().isEmpty)) {
+      throw StateError('Enter a medicine name and dosage for each line.');
+    }
+
+    final clinicRef = db.collection('clinics').doc(clinicId);
+    final clinicSnapshot = await clinicRef.get();
+    final clinicData = clinicSnapshot.data();
+    if (!clinicSnapshot.exists || clinicData?['ownerUid'] != user.uid) {
+      throw StateError('Only the doctor who owns this clinic can save prescriptions.');
+    }
+
+    final prescriptionRef = clinicRef.collection('prescriptions').doc();
+    final now = DateTime.now();
+    final prescriptionText = medicines.map((medicine) {
+      final values = [
+        medicine['name'],
+        medicine['dosage'],
+        medicine['frequency'],
+        medicine['duration'],
+        medicine['instructions'],
+      ].where((value) => value != null && '$value'.trim().isNotEmpty).join(' | ');
+      return values;
+    }).join('\n');
+    final record = <String, dynamic>{
+      'id': prescriptionRef.id,
+      'clinicId': clinicId,
+      'clinicName': '${clinicData?['clinicName'] ?? ''}',
+      'clinicAddress': '${clinicData?['address'] ?? ''}',
+      'doctorUid': user.uid,
+      'doctorName': '${clinicData?['doctorName'] ?? user.displayName ?? ''}',
+      'patientName': patientName.trim(),
+      'patientPhone': patientPhone.trim(),
+      'patientPhoneE164': normalizeIndianPhone(patientPhone),
+      // Walk-in prescriptions can be claimed from their private WhatsApp link
+      // for 30 days. Claiming is one-time and binds the record to one account.
+      'claimExpiresAt': Timestamp.fromDate(
+        now.add(const Duration(days: 30)),
+      ),
+      if (patientUid != null && patientUid.isNotEmpty) 'patientUid': patientUid,
+      'visitDate': visitDate,
+      'medicines': medicines,
+      'notes': notes.trim(),
+      'prescriptionText': prescriptionText,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+    // Save the doctor's prescription first. Optional patient-copy and
+    // autocomplete writes must not cause the primary record to be lost.
+    try {
+      await prescriptionRef.set(record);
+    } catch (error) {
+      if (error.toString().contains('permission-denied')) {
+        throw StateError(
+          'Firebase rejected the prescription write. Deploy firestore.rules to project avishkar1, then try saving again.',
+        );
+      }
+      rethrow;
+    }
+    var patientArchiveSaved = patientUid == null || patientUid.isEmpty;
+    if (patientUid != null && patientUid.isNotEmpty) {
+      try {
+        await db.collection('users').doc(patientUid).collection('prescriptions')
+            .doc(prescriptionRef.id).set(record);
+        patientArchiveSaved = true;
+      } catch (error) {
+        debugPrint('Prescription saved for clinic, but patient copy failed: $error');
+      }
+    }
+    final suggestions = medicines
+        .map((medicine) => '${medicine['name'] ?? ''}'.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    var suggestionsSaved = true;
+    final suggestionBatch = db.batch();
+    for (final name in suggestions) {
+      final normalized = name.toLowerCase();
+      final suggestionId = base64Url.encode(utf8.encode(normalized)).replaceAll('=', '');
+      suggestionBatch.set(
+        clinicRef.collection('medicineSuggestions').doc(suggestionId),
+        {'name': name, 'uses': FieldValue.increment(1), 'updatedAt': FieldValue.serverTimestamp()},
+        SetOptions(merge: true),
+      );
+    }
+    if (suggestions.isNotEmpty) {
+      try {
+        await suggestionBatch.commit();
+      } catch (error) {
+        suggestionsSaved = false;
+        debugPrint('Prescription saved, but medicine suggestions failed: $error');
+      }
+    }
+    return {
+      ...record,
+      'createdAt': now,
+      '_patientArchiveSaved': patientArchiveSaved,
+      '_suggestionsSaved': suggestionsSaved,
+    };
+  }
+
+  Stream<List<Map<String, dynamic>>> watchPatientPrescriptions() {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in is required.');
+    return db
+        .collection('users')
+        .doc(user.uid)
+        .collection('prescriptions')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => {'id': doc.id, ...doc.data()})
+            .toList());
+  }
+
+  Future<Map<String, dynamic>?> loadPatientPrescription(String prescriptionId) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in with your patient account to view this prescription.');
+    final snapshot = await db
+        .collection('users')
+        .doc(user.uid)
+        .collection('prescriptions')
+        .doc(prescriptionId)
+        .get();
+    if (!snapshot.exists) return null;
+    final record = snapshot.data()!;
+    if (record['patientUid'] != user.uid || record['id'] != prescriptionId) {
+      return null;
+    }
+    return {'id': snapshot.id, ...record};
+  }
+
+  Future<Map<String, dynamic>> loadClinicPrescriptionForPhoneClaim({
+    required String clinicId,
+    required String prescriptionId,
+  }) async {
+    final user = currentUser;
+    if (user == null) {
+      throw StateError('Create or sign in to your patient account first.');
+    }
+    final snapshot = await db
+        .collection('clinics')
+        .doc(clinicId)
+        .collection('prescriptions')
+        .doc(prescriptionId)
+        .get();
+    if (!snapshot.exists) {
+      throw StateError('This prescription link is invalid or expired.');
+    }
+    final record = snapshot.data()!;
+    final profile = await loadUserProfile();
+    if (profile?['accountType'] != 'patient') {
+      throw StateError('Sign in with a patient account to open this prescription.');
+    }
+    final digits = '${profile?['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    final profilePhone = digits.length == 12 && digits.startsWith('91')
+        ? digits.substring(2)
+        : digits;
+    final recordPhone = '${record['patientPhoneE164'] ?? record['patientPhone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    final expiresAt = record['claimExpiresAt'];
+    final expiration = expiresAt is Timestamp ? expiresAt.toDate() : expiresAt is DateTime ? expiresAt : null;
+    final expectedPhone = recordPhone.length == 12 && recordPhone.startsWith('91')
+        ? recordPhone.substring(2)
+        : recordPhone;
+    if (profilePhone != expectedPhone ||
+        (record['patientUid'] != null && record['patientUid'] != user.uid) ||
+        (expiration != null && DateTime.now().isAfter(expiration))) {
+      throw StateError('The clinic number does not match this account, or this claim link has expired. Contact the clinic for help.');
+    }
+    return {'id': snapshot.id, ...record};
+  }
+
+  Future<Map<String, dynamic>> claimClinicPrescription({
+    required String clinicId,
+    required String prescriptionId,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Create your patient account first.');
+    final existing = await loadPatientPrescription(prescriptionId);
+    if (existing != null) return existing;
+    final source = await loadClinicPrescriptionForPhoneClaim(
+      clinicId: clinicId,
+      prescriptionId: prescriptionId,
+    );
+    final profile = await loadUserProfile();
+    final digits = '${profile?['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    final profilePhone = digits.length == 12 && digits.startsWith('91')
+        ? digits.substring(2)
+        : digits;
+    final recordPhone = '${source['patientPhoneE164'] ?? source['patientPhone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    final expectedPhone = recordPhone.length == 12 && recordPhone.startsWith('91')
+        ? recordPhone.substring(2)
+        : recordPhone;
+    if (profilePhone != expectedPhone) {
+      throw StateError('Enter the same mobile number you gave the clinic when creating your account.');
+    }
+    final sourceRef = db.collection('clinics').doc(clinicId)
+        .collection('prescriptions').doc(prescriptionId);
+    final patientRef = db.collection('users').doc(user.uid)
+        .collection('prescriptions').doc(prescriptionId);
+    return db.runTransaction<Map<String, dynamic>>((transaction) async {
+      final sourceSnapshot = await transaction.get(sourceRef);
+      final patientSnapshot = await transaction.get(patientRef);
+      if (patientSnapshot.exists) {
+        return {'id': patientSnapshot.id, ...patientSnapshot.data()!};
+      }
+      final latest = sourceSnapshot.data();
+      if (!sourceSnapshot.exists || latest == null) {
+        throw StateError('This prescription link is invalid or expired.');
+      }
+      if (latest['patientUid'] != null && latest['patientUid'] != user.uid) {
+        throw StateError('This prescription has already been claimed by another account.');
+      }
+      final claimed = <String, dynamic>{
+        'id': prescriptionId,
+        ...latest,
+        'patientUid': user.uid,
+        'patientClaimedAt': FieldValue.serverTimestamp(),
+      };
+      if (latest['patientUid'] == null) {
+        transaction.update(sourceRef, {
+          'patientUid': user.uid,
+          'patientClaimedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      transaction.set(patientRef, claimed);
+      return {...claimed, 'patientClaimedAt': DateTime.now()};
+    });
+  }
 
   Future<List<Map<String, dynamic>>> loadClinics() async {
     final snapshot = await db.collection('clinics').get();
