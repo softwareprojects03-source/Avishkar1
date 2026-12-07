@@ -137,11 +137,13 @@ service cloud.firestore {
         allow create: if signedIn() &&
           request.resource.data.sessionId is string &&
           request.resource.data.sessionId.matches('^[0-9]{8}$') &&
-          activeId == request.resource.data.sessionId + '_' + request.auth.uid &&
-          request.resource.data.keys().hasOnly(['visitId', 'sessionId', 'token']) &&
+          request.resource.data.patientUid is string &&
+          activeId == request.resource.data.sessionId + '_' + request.resource.data.patientUid &&
+          request.resource.data.keys().hasOnly(['visitId', 'sessionId', 'token', 'patientUid']) &&
           request.resource.data.token is int &&
           getAfter(visitPath(clinicId, request.resource.data.sessionId, request.resource.data.token)).data.token == request.resource.data.token &&
-          existsAfter(userVisitPath(request.auth.uid, clinicId, request.resource.data.sessionId, request.resource.data.token));
+          existsAfter(userVisitPath(request.resource.data.patientUid, clinicId, request.resource.data.sessionId, request.resource.data.token)) &&
+          (request.auth.uid == request.resource.data.patientUid || isClinicStaff(clinicId));
         allow delete: if signedIn() &&
           (activeId.matches('.*_' + request.auth.uid + '$') || isClinicStaff(clinicId));
         allow update: if false;
@@ -156,7 +158,7 @@ service cloud.firestore {
           visitId == request.resource.data.sessionId + '_' + string(request.resource.data.token) &&
           request.resource.data.status == 'waiting' &&
           request.resource.data.clinicId == clinicId &&
-          request.resource.data.keys().hasOnly(['token', 'sessionId', 'clinicId', 'status', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['token', 'sessionId', 'clinicId', 'status', 'createdAt', 'consultationMode', 'paymentStatus']) &&
           getAfter(counterPath(clinicId, request.resource.data.sessionId)).data.nextToken == request.resource.data.token &&
           (isClinicStaff(clinicId) ||
            existsAfter(activePath(clinicId, request.resource.data.sessionId, request.auth.uid)));
@@ -164,18 +166,20 @@ service cloud.firestore {
           request.resource.data.token == resource.data.token &&
           request.resource.data.sessionId == resource.data.sessionId &&
           request.resource.data.status in ['waiting', 'called', 'completed', 'skipped'] &&
-          request.resource.data.keys().hasOnly(['token', 'sessionId', 'clinicId', 'status', 'createdAt', 'calledAt', 'completedAt']);
+          request.resource.data.keys().hasOnly(['token', 'sessionId', 'clinicId', 'status', 'createdAt', 'calledAt', 'completedAt', 'consultationMode', 'paymentStatus']);
         allow delete: if isClinicOwner(clinicId);
       }
 
       match /privateVisits/{visitId} {
         allow read: if signedIn() && isClinicStaff(clinicId);
         allow create: if signedIn() &&
-          request.resource.data.keys().hasOnly(['clinicId', 'sessionId', 'visitId', 'token', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'registeredPatient', 'status', 'createdAt']) &&
+          request.resource.data.keys().hasOnly(['clinicId', 'sessionId', 'visitId', 'token', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'registeredPatient', 'status', 'createdAt', 'consultationMode', 'paymentStatus', 'paymentReference', 'onlineRequestId']) &&
           request.resource.data.clinicId == clinicId &&
           request.resource.data.visitId == visitId &&
           (isClinicStaff(clinicId) ||
             (request.resource.data.patientUid == request.auth.uid &&
+             request.resource.data.consultationMode == 'offline' &&
+             request.resource.data.paymentStatus == 'not_required' &&
              existsAfter(userVisitPath(request.auth.uid, clinicId, request.resource.data.sessionId, request.resource.data.token))));
         allow update: if isClinicStaff(clinicId) &&
           request.resource.data.patientUid == resource.data.patientUid &&
@@ -195,12 +199,38 @@ service cloud.firestore {
           request.resource.data.id == prescriptionId &&
           request.resource.data.keys().hasOnly([
             'id', 'clinicId', 'clinicName', 'clinicAddress', 'doctorUid',
-            'doctorName', 'patientName', 'patientPhone', 'patientPhoneE164', 'patientUid',
+            'doctorName', 'doctorRegistrationNumber', 'doctorSignatureUrl',
+            'patientName', 'patientPhone', 'patientPhoneE164', 'patientUid',
             'visitDate', 'medicines', 'notes', 'prescriptionText', 'createdAt',
             'claimExpiresAt'
           ]);
         allow update: if canClaimClinicPrescription(clinicId);
         allow delete: if false;
+      }
+
+      match /onlinePaymentRequests/{requestId} {
+        allow read: if signedIn() &&
+          (isClinicStaff(clinicId) || resource.data.patientUid == request.auth.uid);
+        allow create: if signedIn() &&
+          request.resource.data.requestId == requestId &&
+          request.resource.data.clinicId == clinicId &&
+          request.resource.data.patientUid == request.auth.uid &&
+          request.resource.data.consultationMode == 'online' &&
+          request.resource.data.status == 'pending' &&
+          request.resource.data.sessionId.matches('^[0-9]{8}$') &&
+          request.resource.data.paymentReference is string &&
+          request.resource.data.paymentReference.size() >= 6 &&
+          request.resource.data.paymentReference.size() <= 80 &&
+          request.resource.data.amount == get(clinicPath(clinicId)).data.onlineConsultationFee &&
+          get(clinicPath(clinicId)).data.offersOnlineConsultation == true &&
+          get(clinicPath(clinicId)).data.paymentQr is string &&
+          get(clinicPath(clinicId)).data.paymentQr.size() > 0 &&
+          request.resource.data.keys().hasOnly(['requestId', 'clinicId', 'sessionId', 'clinicName', 'doctorName', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'amount', 'paymentReference', 'consultationMode', 'status', 'createdAt']);
+        allow update: if isClinicStaff(clinicId) &&
+          resource.data.status == 'pending' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'token', 'sessionId', 'visitId', 'approvedAt', 'reviewedAt']) &&
+          request.resource.data.status in ['approved', 'rejected'];
+        allow delete: if isClinicOwner(clinicId);
       }
 
       match /medicineSuggestions/{suggestionId} {
@@ -216,11 +246,13 @@ service cloud.firestore {
     match /users/{uid}/visits/{visitId} {
       allow read: if signedIn() &&
         (request.auth.uid == uid || isClinicStaff(resource.data.clinicId));
-      allow create: if signedIn() && request.auth.uid == uid &&
-        request.resource.data.keys().hasOnly(['clinicId', 'sessionId', 'visitId', 'token', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'registeredPatient', 'status', 'createdAt']) &&
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['clinicId', 'sessionId', 'visitId', 'token', 'patientUid', 'patientName', 'patientEmail', 'patientPhone', 'registeredPatient', 'status', 'createdAt', 'consultationMode', 'paymentStatus', 'paymentReference', 'onlineRequestId']) &&
         request.resource.data.patientUid == uid &&
         existsAfter(visitPath(request.resource.data.clinicId, request.resource.data.sessionId, request.resource.data.token)) &&
-        existsAfter(activePath(request.resource.data.clinicId, request.resource.data.sessionId, uid));
+        existsAfter(activePath(request.resource.data.clinicId, request.resource.data.sessionId, uid)) &&
+        ((request.auth.uid == uid && request.resource.data.consultationMode == 'offline' && request.resource.data.paymentStatus == 'not_required') ||
+         (isClinicStaff(request.resource.data.clinicId) && request.resource.data.consultationMode == 'online' && request.resource.data.paymentStatus == 'verified'));
       allow update: if signedIn() &&
         (request.auth.uid == uid || isClinicStaff(resource.data.clinicId)) &&
         request.resource.data.patientUid == resource.data.patientUid &&
@@ -239,7 +271,8 @@ service cloud.firestore {
         request.resource.data.clinicId is string &&
         request.resource.data.keys().hasOnly([
           'id', 'clinicId', 'clinicName', 'clinicAddress', 'doctorUid',
-          'doctorName', 'patientName', 'patientPhone', 'patientPhoneE164', 'patientUid',
+          'doctorName', 'doctorRegistrationNumber', 'doctorSignatureUrl',
+          'patientName', 'patientPhone', 'patientPhoneE164', 'patientUid',
           'visitDate', 'medicines', 'notes', 'prescriptionText', 'createdAt',
           'claimExpiresAt', 'patientClaimedAt'
         ]) &&

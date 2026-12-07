@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:http/http.dart' as http;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -72,6 +73,21 @@ class PrescriptionPdf {
     );
     final medicines = medicinesFor(record);
     final visitDate = _date(record['visitDate']) ?? _date(record['createdAt']);
+    Uint8List? signatureBytes;
+    final signatureUrl = '${record['doctorSignatureUrl'] ?? ''}'.trim();
+    if (signatureUrl.startsWith('https://')) {
+      try {
+        final response = await http
+            .get(Uri.parse(signatureUrl))
+            .timeout(const Duration(seconds: 10));
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          signatureBytes = response.bodyBytes;
+        }
+      } catch (_) {
+        // Keep the prescription printable if the remote signature image is
+        // temporarily unavailable; the signature is also saved in the record.
+      }
+    }
 
     pdf.addPage(
       pw.MultiPage(
@@ -109,6 +125,13 @@ class PrescriptionPdf {
                   'Dr. ${record['doctorName'] ?? ''}',
                   style: const pw.TextStyle(color: PdfColors.white, fontSize: 13),
                 ),
+                if ('${record['doctorRegistrationNumber'] ?? ''}'.trim().isNotEmpty) ...[
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    'Medical registration no. ${record['doctorRegistrationNumber']}',
+                    style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
+                  ),
+                ],
                 if ('${record['clinicAddress'] ?? ''}'.trim().isNotEmpty) ...[
                   pw.SizedBox(height: 4),
                   pw.Text(
@@ -203,9 +226,27 @@ class PrescriptionPdf {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.center,
               children: [
+                if (signatureBytes != null)
+                  pw.SizedBox(
+                    width: 150,
+                    height: 48,
+                    child: pw.Image(
+                      pw.MemoryImage(signatureBytes),
+                      fit: pw.BoxFit.contain,
+                    ),
+                  ),
                 pw.Container(width: 150, height: 0.6, color: PdfColors.grey700),
                 pw.SizedBox(height: 5),
-                pw.Text("Doctor's signature", style: const pw.TextStyle(fontSize: 9)),
+                pw.Text(
+                  "Dr. ${record['doctorName'] ?? ''}",
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+                if ('${record['doctorRegistrationNumber'] ?? ''}'.trim().isNotEmpty)
+                  pw.Text(
+                    'Reg. no. ${record['doctorRegistrationNumber']}',
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                pw.Text("Doctor's signature", style: const pw.TextStyle(fontSize: 8)),
               ],
             ),
           ),

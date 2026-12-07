@@ -108,10 +108,7 @@ class PatientWelcome extends StatelessWidget {
                         const Text(
                           'Your Health, Our Priority',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                          ),
+                          style: TextStyle(color: Colors.white, fontSize: 16),
                         ),
                       ],
                     ),
@@ -401,7 +398,8 @@ class _PatientLoginPageState extends State<PatientLoginPage> {
               Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => widget.prescriptionId == null || widget.clinicId == null
+                  builder: (_) =>
+                      widget.prescriptionId == null || widget.clinicId == null
                       ? const PatientDashboard()
                       : PatientPrescriptionLinkPage(
                           clinicId: widget.clinicId!,
@@ -464,11 +462,16 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
 
   Future<void> _selectGoogleAccount() async {
     try {
-      final credential = await FirebaseBackend.instance.beginGoogleAccountSelection();
+      final credential = await FirebaseBackend.instance
+          .beginGoogleAccountSelection();
       final existing = await FirebaseBackend.instance.loadUserProfile();
       if (existing != null) {
         await FirebaseBackend.instance.signOut();
-        if (mounted) showMessage(context, 'This Google account already has a profile. Please log in instead.');
+        if (mounted)
+          showMessage(
+            context,
+            'This Google account already has a profile. Please log in instead.',
+          );
         return;
       }
       if (!mounted) return;
@@ -480,7 +483,8 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
     } on FirebaseAuthException catch (error) {
       if (mounted) showMessage(context, _authErrorMessage(error));
     } catch (error) {
-      if (mounted) showMessage(context, 'Google account selection failed: $error');
+      if (mounted)
+        showMessage(context, 'Google account selection failed: $error');
     }
   }
 
@@ -568,7 +572,11 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
         OutlinedButton.icon(
           onPressed: _googleSelected ? null : _selectGoogleAccount,
           icon: const Icon(Icons.g_mobiledata, size: 24),
-          label: Text(_googleSelected ? 'Google account selected' : 'Continue with Google'),
+          label: Text(
+            _googleSelected
+                ? 'Google account selected'
+                : 'Continue with Google',
+          ),
         ),
         TextFormField(
           controller: email,
@@ -576,7 +584,9 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
           keyboardType: TextInputType.emailAddress,
           decoration: InputDecoration(
             labelText: 'Email address',
-            suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
+            suffixIcon: _googleSelected
+                ? const Icon(Icons.verified_outlined)
+                : null,
           ),
         ),
         TextFormField(
@@ -589,23 +599,24 @@ class _PatientSignupPageState extends State<PatientSignupPage> {
             counterText: '',
           ),
         ),
-        if (!_googleSelected) TextFormField(
-          controller: password,
-          obscureText: obscurePassword,
-          inputFormatters: [LengthLimitingTextInputFormatter(60)],
-          decoration: InputDecoration(
-            labelText: 'Create password',
-            suffixIcon: IconButton(
-              onPressed: () =>
-                  setState(() => obscurePassword = !obscurePassword),
-              icon: Icon(
-                obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+        if (!_googleSelected)
+          TextFormField(
+            controller: password,
+            obscureText: obscurePassword,
+            inputFormatters: [LengthLimitingTextInputFormatter(60)],
+            decoration: InputDecoration(
+              labelText: 'Create password',
+              suffixIcon: IconButton(
+                onPressed: () =>
+                    setState(() => obscurePassword = !obscurePassword),
+                icon: Icon(
+                  obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
               ),
             ),
           ),
-        ),
         TextFormField(
           controller: confirmPassword,
           obscureText: obscureConfirmPassword,
@@ -772,7 +783,11 @@ class _PatientDashboardState extends State<PatientDashboard> {
       showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.notifications_active, color: _primary, size: 34),
+          icon: const Icon(
+            Icons.notifications_active,
+            color: _primary,
+            size: 34,
+          ),
           title: const Text('It’s your turn'),
           content: Text(message),
           actions: [
@@ -853,7 +868,14 @@ class _PatientDashboardState extends State<PatientDashboard> {
                     onPressed: () => setState(() => index = 0),
                     icon: const Icon(Icons.arrow_back),
                   ),
-            title: Text(['Patient Portal', 'Find Doctors', 'My Tokens', 'My profile'][index]),
+            title: Text(
+              [
+                'Patient Portal',
+                'Find Doctors',
+                'My Tokens',
+                'My profile',
+              ][index],
+            ),
             actions: [
               IconButton(
                 tooltip: 'Refresh data',
@@ -1020,7 +1042,9 @@ class _PatientWebsiteShell extends StatelessWidget {
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(Icons.refresh, color: _navy),
                         ),
@@ -1502,7 +1526,7 @@ class ClinicProfileCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (clinic.clinicPhoto.isNotEmpty)
-            NetworkPhoto(url: clinic.clinicPhoto, height: compact ? 105 : 145)
+            ClinicBannerPhoto(url: clinic.clinicPhoto)
           else
             Container(
               height: compact ? 90 : 118,
@@ -1545,6 +1569,14 @@ class ClinicProfileCard extends StatelessWidget {
                             clinic.speciality,
                             style: const TextStyle(color: _muted),
                           ),
+                          if (clinic.registrationNumber.isNotEmpty)
+                            Text(
+                              'Reg. no. ${clinic.registrationNumber}',
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 11,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -1592,7 +1624,8 @@ class ClinicProfileCard extends StatelessWidget {
                     clinic.maximumEstimatedFee > 0)
                   _DetailLine(
                     icon: Icons.currency_rupee_rounded,
-                    text: 'Estimated consultation fee: ₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}',
+                    text:
+                        'Estimated consultation fee: ₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}',
                   ),
                 const SizedBox(height: 9),
                 Container(
@@ -1949,13 +1982,105 @@ class _QueueMetric extends StatelessWidget {
   );
 }
 
-class PatientBookingPage extends StatelessWidget {
+class PatientBookingPage extends StatefulWidget {
   const PatientBookingPage({super.key, required this.clinic});
 
   final Clinic clinic;
 
   @override
+  State<PatientBookingPage> createState() => _PatientBookingPageState();
+}
+
+class _PatientBookingPageState extends State<PatientBookingPage> {
+  final _paymentReference = TextEditingController();
+  String _consultationMode = 'offline';
+  String? _onlineRequestId;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _paymentReference.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitOnlineRequest(Clinic clinic) async {
+    if (_submitting || _onlineRequestId != null) return;
+    final store = DemoStore.instance;
+    if (!clinic.isWithinConsultationHours || !clinic.queueEnabled) {
+      showMessage(context, 'Online booking is not available now.');
+      return;
+    }
+    if (store.hasPatientBookedClinic(
+      email: store.patientEmail ?? '',
+      clinicId: clinic.id,
+    )) {
+      showMessage(context, 'You already have an active token for this doctor.');
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final request = await FirebaseBackend.instance.createOnlinePaymentRequest(
+        clinicId: clinic.id,
+        patientName: store.patientName ?? 'Patient',
+        patientEmail: store.patientEmail ?? '',
+        patientPhone: store.patientPhone ?? '',
+        paymentReference: _paymentReference.text,
+        sessionId: clinicQueueSessionId(clinic),
+      );
+      if (!mounted) return;
+      setState(() => _onlineRequestId = request['requestId'] as String);
+      showMessage(
+        context,
+        'Request sent. The clinic will verify your payment and add your token.',
+      );
+    } catch (error) {
+      if (mounted)
+        showMessage(
+          context,
+          'Could not send the online booking request: $error',
+        );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _bookOffline(Clinic clinic) async {
+    final store = DemoStore.instance;
+    if (!clinic.isWithinConsultationHours || !clinic.queueEnabled) {
+      showMessage(context, 'Token booking is not available now.');
+      return;
+    }
+    if (store.hasPatientBookedClinic(
+      email: store.patientEmail ?? '',
+      clinicId: clinic.id,
+    )) {
+      showMessage(context, 'You have already booked a token for this doctor.');
+      return;
+    }
+    try {
+      final visit = await store.book(
+        name: store.patientName ?? 'Patient',
+        clinicId: clinic.id,
+        email: store.patientEmail ?? '',
+        phone: store.patientPhone ?? '',
+        registered: true,
+        consultationMode: 'offline',
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => PatientBookingSuccess(visit: visit)),
+      );
+    } on StateError catch (error) {
+      if (mounted) showMessage(context, error.message.toString());
+    } catch (error) {
+      if (mounted) showMessage(context, 'Could not book your token: $error');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final clinic = widget.clinic;
     final store = DemoStore.instance;
     final existingVisit = store.activePatientVisitForClinic(
       email: store.patientEmail ?? '',
@@ -1976,7 +2101,7 @@ class PatientBookingPage extends StatelessWidget {
                 if (clinic.clinicPhoto.isNotEmpty) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: NetworkPhoto(url: clinic.clinicPhoto, height: 165),
+                    child: ClinicBannerPhoto(url: clinic.clinicPhoto),
                   ),
                   const SizedBox(height: 14),
                 ],
@@ -1989,6 +2114,11 @@ class PatientBookingPage extends StatelessWidget {
                   ),
                 ),
                 Text(clinic.speciality, style: const TextStyle(color: _muted)),
+                if (clinic.registrationNumber.isNotEmpty)
+                  Text(
+                    'Medical registration no. ${clinic.registrationNumber}',
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
                 const Divider(height: 24),
                 Text(
                   clinic.clinicName,
@@ -2006,13 +2136,83 @@ class PatientBookingPage extends StatelessWidget {
                     clinic.maximumEstimatedFee > 0)
                   _DetailLine(
                     icon: Icons.currency_rupee_rounded,
-                    text: 'Estimated consultation fee: ₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}',
+                    text:
+                        'Estimated consultation fee: ₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}',
                   ),
                 _DetailLine(icon: Icons.phone_outlined, text: clinic.phone),
               ],
             ),
           ),
         ),
+        if (clinic.offersOnlineConsultation) ...[
+          const SizedBox(height: 14),
+          const Text(
+            'Consultation type',
+            style: TextStyle(color: _navy, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('In-clinic'),
+                selected: _consultationMode == 'offline',
+                onSelected: _onlineRequestId == null
+                    ? (_) => setState(() => _consultationMode = 'offline')
+                    : null,
+              ),
+              ChoiceChip(
+                label: const Text('Online'),
+                selected: _consultationMode == 'online',
+                onSelected: _onlineRequestId == null
+                    ? (_) => setState(() => _consultationMode = 'online')
+                    : null,
+              ),
+            ],
+          ),
+          if (_consultationMode == 'online') ...[
+            const SizedBox(height: 8),
+            Text(
+              'Online consultation fee: ₹${clinic.onlineConsultationFee}',
+              style: const TextStyle(color: _navy, fontWeight: FontWeight.w700),
+            ),
+            if (clinic.paymentQr.isNotEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Image.network(
+                    clinic.paymentQr,
+                    width: 210,
+                    height: 210,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Text(
+                      'The clinic payment QR could not be loaded.',
+                    ),
+                  ),
+                ),
+              ),
+            const Text(
+              'Pay the exact amount to the clinic using its QR. Check the recipient name before sending. The clinic verifies the transaction in its payment account before adding a queue token. The doctor will contact you on the number in your patient profile when your turn arrives.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _paymentReference,
+              enabled: _onlineRequestId == null,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'UPI transaction reference *',
+                hintText: 'Enter the reference shown by your payment app',
+              ),
+            ),
+            if (_onlineRequestId != null)
+              _OnlineRequestStatus(
+                requestId: _onlineRequestId!,
+                clinicId: clinic.id,
+                onRetry: () => setState(() => _onlineRequestId = null),
+              ),
+          ],
+        ],
         const SizedBox(height: 16),
         const Text(
           'Patient details',
@@ -2034,9 +2234,10 @@ class PatientBookingPage extends StatelessWidget {
           _BookingQueuePreview(clinic: clinic)
         else
           _BookedTokenSummary(visit: existingVisit),
-        const InfoCard(
-          text:
-              'Your token will be added to this clinic queue. The displayed consultation timing is the clinic schedule, not a guaranteed individual appointment slot.',
+        InfoCard(
+          text: _consultationMode == 'online'
+              ? 'Your request will enter the queue only after clinic staff confirms the payment reference against its payment account.'
+              : 'Your token will be added to this clinic queue. The displayed consultation timing is the clinic schedule, not a guaranteed individual appointment slot.',
         ),
         const SizedBox(height: 20),
         SizedBox(
@@ -2049,51 +2250,31 @@ class PatientBookingPage extends StatelessWidget {
               disabledBackgroundColor: _secondary.withValues(alpha: 0.45),
               disabledForegroundColor: Colors.white,
             ),
-            onPressed: alreadyBooked
+            onPressed: alreadyBooked || _onlineRequestId != null || _submitting
                 ? null
-                : () async {
-                    if (!clinic.isWithinConsultationHours ||
-                        !clinic.queueEnabled) {
-                      showMessage(
-                        context,
-                        'Token booking is not available now.',
-                      );
-                      return;
-                    }
-                    if (store.hasPatientBookedClinic(
-                      email: store.patientEmail ?? '',
-                      clinicId: clinic.id,
-                    )) {
-                      showMessage(
-                        context,
-                        'You have already booked a token for this doctor.',
-                      );
-                      return;
-                    }
-                    try {
-                      final visit = await store.book(
-                        name: store.patientName ?? 'Patient',
-                        clinicId: clinic.id,
-                        email: store.patientEmail ?? '',
-                        phone: store.patientPhone ?? '',
-                        registered: true,
-                      );
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PatientBookingSuccess(visit: visit),
-                        ),
-                      );
-                    } on StateError catch (error) {
-                      showMessage(context, error.message.toString());
-                    } catch (error) {
-                      showMessage(context, 'Could not book your token: $error');
-                    }
-                  },
-            icon: const Icon(Icons.confirmation_number_outlined),
+                : _consultationMode == 'online'
+                ? () => _submitOnlineRequest(clinic)
+                : () => _bookOffline(clinic),
+            icon: _submitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    _consultationMode == 'online'
+                        ? Icons.payments_outlined
+                        : Icons.confirmation_number_outlined,
+                  ),
             label: Text(
-              alreadyBooked
+              _submitting
+                  ? 'Submitting request…'
+                  : alreadyBooked
                   ? 'Already booked for this doctor'
+                  : _onlineRequestId != null
+                  ? 'Payment request sent'
+                  : _consultationMode == 'online'
+                  ? 'Request online consultation'
                   : 'Confirm and book token',
             ),
           ),
@@ -2132,6 +2313,72 @@ class PatientBookingPage extends StatelessWidget {
           : bookingContent,
     );
   }
+}
+
+class _OnlineRequestStatus extends StatelessWidget {
+  const _OnlineRequestStatus({
+    required this.requestId,
+    required this.clinicId,
+    required this.onRetry,
+  });
+
+  final String requestId;
+  final String clinicId;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
+    stream: FirebaseBackend.instance.watchOnlinePaymentRequest(
+      clinicId: clinicId,
+      requestId: requestId,
+    ),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const Text(
+          'Could not load your request status. Refresh to try again.',
+        );
+      }
+      final request = snapshot.data;
+      if (request == null) {
+        return const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Text(
+            'Payment request submitted. Waiting for the clinic to verify it.',
+          ),
+        );
+      }
+      final status = '${request['status'] ?? 'pending'}';
+      final message = switch (status) {
+        'approved' =>
+          'Payment verified. Your token is #${request['token']}. Open My Tokens to follow the queue.',
+        'rejected' =>
+          'The clinic could not verify this payment reference. Contact the clinic before submitting another payment.',
+        _ =>
+          'Payment request submitted. The clinic will verify the reference and add you to the queue.',
+      };
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message,
+              style: TextStyle(
+                color: status == 'rejected' ? Colors.red.shade700 : _navy,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (status == 'rejected')
+              TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Correct reference and try again'),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _ProfileDetail extends StatelessWidget {
@@ -2487,7 +2734,6 @@ class PatientVisitCard extends StatelessWidget {
   }
 }
 
-
 class PatientEditProfilePage extends StatefulWidget {
   const PatientEditProfilePage({super.key});
 
@@ -2552,9 +2798,7 @@ class _PatientEditProfilePageState extends State<PatientEditProfilePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Edit profile'),
-        leading: Navigator.canPop(context)
-            ? const BackButton()
-            : null,
+        leading: Navigator.canPop(context) ? const BackButton() : null,
       ),
       body: Center(
         child: ConstrainedBox(
@@ -2690,36 +2934,63 @@ class PatientAccountPage extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const PatientEditProfilePage(),
-              ),
+              MaterialPageRoute(builder: (_) => const PatientEditProfilePage()),
             ),
             icon: const Icon(Icons.edit_outlined),
             label: const Text('Edit Profile'),
           ),
         ),
         const SizedBox(height: 22),
-        const Text('My prescriptions', style: TextStyle(color: _navy, fontSize: 17, fontWeight: FontWeight.bold)),
+        const Text(
+          'My prescriptions',
+          style: TextStyle(
+            color: _navy,
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         const SizedBox(height: 10),
         StreamBuilder<List<Map<String, dynamic>>>(
           stream: FirebaseBackend.instance.watchPatientPrescriptions(),
           builder: (context, snapshot) {
-            if (snapshot.hasError) return Text('Could not load prescriptions: ${snapshot.error}');
-            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-            if (snapshot.data!.isEmpty) return const Text('Your saved prescriptions will appear here after your visit.');
-            return Column(children: snapshot.data!.map((record) {
-              final dateValue = record['visitDate'];
-              final date = dateValue is DateTime ? dateValue : dateValue is Timestamp ? dateValue.toDate() : null;
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.medication_outlined, color: _primary),
-                  title: Text('${record['clinicName'] ?? 'Clinic'}'),
-                  subtitle: Text('Dr. ${record['doctorName'] ?? ''}${date == null ? '' : ' • ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}'}'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PatientPrescriptionViewerPage(record: record))),
-                ),
+            if (snapshot.hasError)
+              return Text('Could not load prescriptions: ${snapshot.error}');
+            if (!snapshot.hasData)
+              return const Center(child: CircularProgressIndicator());
+            if (snapshot.data!.isEmpty)
+              return const Text(
+                'Your saved prescriptions will appear here after your visit.',
               );
-            }).toList());
+            return Column(
+              children: snapshot.data!.map((record) {
+                final dateValue = record['visitDate'];
+                final date = dateValue is DateTime
+                    ? dateValue
+                    : dateValue is Timestamp
+                    ? dateValue.toDate()
+                    : null;
+                return Card(
+                  child: ListTile(
+                    leading: const Icon(
+                      Icons.medication_outlined,
+                      color: _primary,
+                    ),
+                    title: Text('${record['clinicName'] ?? 'Clinic'}'),
+                    subtitle: Text(
+                      'Dr. ${record['doctorName'] ?? ''}${date == null ? '' : ' • ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}'}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            PatientPrescriptionViewerPage(record: record),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
           },
         ),
         const SizedBox(height: 18),
@@ -2770,7 +3041,8 @@ class PatientPrescriptionLinkPage extends StatefulWidget {
       _PatientPrescriptionLinkPageState();
 }
 
-class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPage> {
+class _PatientPrescriptionLinkPageState
+    extends State<PatientPrescriptionLinkPage> {
   Map<String, dynamic>? _record;
   final _phone = TextEditingController();
   final _name = TextEditingController();
@@ -2810,9 +3082,15 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
           _phone.text = '${profile?['phone'] ?? ''}';
           _name.text = '${profile?['name'] ?? user.displayName ?? ''}';
           _email.text = '${profile?['email'] ?? user.email ?? ''}';
-          final existing = await backend.loadPatientPrescription(widget.prescriptionId);
+          final existing = await backend.loadPatientPrescription(
+            widget.prescriptionId,
+          );
           if (existing != null) {
-            if (mounted) setState(() { _record = existing; _loading = false; });
+            if (mounted)
+              setState(() {
+                _record = existing;
+                _loading = false;
+              });
             return;
           }
           await _claimPrescription();
@@ -2821,7 +3099,8 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
         if (mounted) {
           setState(() {
             _wrongAccount = true;
-            _error = 'Please log out of this account and continue with a patient account.';
+            _error =
+                'Please log out of this account and continue with a patient account.';
             _loading = false;
           });
         }
@@ -2848,15 +3127,22 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
       setState(() => _error = '$error');
       return;
     }
-    if (name.isEmpty || !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+    if (name.isEmpty ||
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       setState(() => _error = 'Enter your name and a valid email address.');
       return;
     }
     if (_password.text.length < 6 || _password.text != _confirmPassword.text) {
-      setState(() => _error = 'Passwords must match and contain at least 6 characters.');
+      setState(
+        () =>
+            _error = 'Passwords must match and contain at least 6 characters.',
+      );
       return;
     }
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final backend = FirebaseBackend.instance;
       var user = backend.currentUser;
@@ -2875,19 +3161,22 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
         if (profile?['accountType'] != 'patient') {
           throw StateError('Use a patient account to claim this prescription.');
         }
-        if (!user!.providerData.any((provider) => provider.providerId == 'password')) {
-          throw StateError('This account uses a different sign-in method. Sign in with an email and password patient account.');
+        if (!user!.providerData.any(
+          (provider) => provider.providerId == 'password',
+        )) {
+          throw StateError(
+            'This account uses a different sign-in method. Sign in with an email and password patient account.',
+          );
         }
         if (user.email?.toLowerCase() != email.toLowerCase()) {
-          throw StateError('The email must match the signed-in patient account.');
+          throw StateError(
+            'The email must match the signed-in patient account.',
+          );
         }
       }
       final patientUser = user!;
       await patientUser.updateDisplayName(name);
-      await backend.savePatientProfile(
-        name: name,
-        phone: normalizedPhone,
-      );
+      await backend.savePatientProfile(name: name, phone: normalizedPhone);
       final claimed = await backend.claimClinicPrescription(
         clinicId: widget.clinicId,
         prescriptionId: widget.prescriptionId,
@@ -2897,14 +3186,26 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
       store.patientEmail = patientUser.email ?? email;
       store.patientPhone = normalizedPhone;
       store.startPatientVisitSync();
-      if (mounted) setState(() { _record = claimed; _busy = false; });
+      if (mounted)
+        setState(() {
+          _record = claimed;
+          _busy = false;
+        });
     } on FirebaseAuthException catch (error) {
       final message = error.code == 'email-already-in-use'
           ? 'An account already uses that email. Log in to that patient account to continue.'
           : error.message ?? 'Account creation failed.';
-      if (mounted) setState(() { _error = message; _busy = false; });
+      if (mounted)
+        setState(() {
+          _error = message;
+          _busy = false;
+        });
     } catch (error) {
-      if (mounted) setState(() { _error = 'Could not create the patient account: $error'; _busy = false; });
+      if (mounted)
+        setState(() {
+          _error = 'Could not create the patient account: $error';
+          _busy = false;
+        });
     }
   }
 
@@ -2916,12 +3217,15 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
       if (mounted) setState(() => _loading = false);
       return;
     }
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final profile = await backend.loadUserProfile();
-      final phone = FirebaseBackend.normalizeIndianPhone(_phone.text.isEmpty
-          ? '${profile?['phone'] ?? ''}'
-          : _phone.text);
+      final phone = FirebaseBackend.normalizeIndianPhone(
+        _phone.text.isEmpty ? '${profile?['phone'] ?? ''}' : _phone.text,
+      );
       final name = '${profile?['name'] ?? _name.text}'.trim();
       await backend.savePatientProfile(name: name, phone: phone);
       final record = await backend.claimClinicPrescription(
@@ -2933,9 +3237,19 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
       store.patientEmail = user.email ?? '';
       store.patientPhone = phone;
       store.startPatientVisitSync();
-      if (mounted) setState(() { _record = record; _busy = false; _loading = false; });
+      if (mounted)
+        setState(() {
+          _record = record;
+          _busy = false;
+          _loading = false;
+        });
     } catch (error) {
-      if (mounted) setState(() { _error = '$error'; _busy = false; _loading = false; });
+      if (mounted)
+        setState(() {
+          _error = '$error';
+          _busy = false;
+          _loading = false;
+        });
     }
   }
 
@@ -2945,12 +3259,14 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
       await FirebaseBackend.instance.signOut();
     }
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-      builder: (_) => PatientLoginPage(
-        clinicId: widget.clinicId,
-        prescriptionId: widget.prescriptionId,
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => PatientLoginPage(
+          clinicId: widget.clinicId,
+          prescriptionId: widget.prescriptionId,
+        ),
       ),
-    ));
+    );
   }
 
   @override
@@ -2970,63 +3286,117 @@ class _PatientPrescriptionLinkPageState extends State<PatientPrescriptionLinkPag
             constraints: const BoxConstraints(maxWidth: 480),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.medication_outlined, size: 48, color: _primary),
-                const SizedBox(height: 14),
-                Text(
-                  signedInPatient ? 'Claim your prescription' : 'Create your patient account',
-                  style: const TextStyle(color: _navy, fontSize: 20, fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _error ?? 'Enter the phone number you gave the clinic. The private link and matching number are required to add this prescription to your account.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: _muted),
-                ),
-                const SizedBox(height: 18),
-                TextField(controller: _name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Full name')),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]'))],
-                  decoration: const InputDecoration(labelText: 'Mobile number given to clinic', hintText: '+91 98765 43210'),
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email address')),
-                if (!signedInPatient) ...[
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.medication_outlined,
+                    size: 48,
+                    color: _primary,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    signedInPatient
+                        ? 'Claim your prescription'
+                        : 'Create your patient account',
+                    style: const TextStyle(
+                      color: _navy,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 10),
-                  TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Create password')),
+                  Text(
+                    _error ??
+                        'Enter the phone number you gave the clinic. The private link and matching number are required to add this prescription to your account.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _muted),
+                  ),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: _name,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Full name'),
+                  ),
                   const SizedBox(height: 10),
-                  TextField(controller: _confirmPassword, obscureText: true, decoration: const InputDecoration(labelText: 'Confirm password')),
+                  TextField(
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Mobile number given to clinic',
+                      hintText: '+91 98765 43210',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email address',
+                    ),
+                  ),
+                  if (!signedInPatient) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _password,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Create password',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _confirmPassword,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm password',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : signedInPatient
+                          ? _claimPrescription
+                          : _createPatientAccount,
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              signedInPatient
+                                  ? Icons.lock_open_outlined
+                                  : Icons.person_add_alt_1,
+                            ),
+                      label: Text(
+                        _busy
+                            ? 'Please wait…'
+                            : signedInPatient
+                            ? 'Claim and open prescription'
+                            : 'Create account and open prescription',
+                      ),
+                    ),
+                  ),
+                  if (!signedInPatient)
+                    TextButton(
+                      onPressed: _busy ? null : _openExistingAccountLogin,
+                      child: Text(
+                        _wrongAccount
+                            ? 'Switch to a patient account'
+                            : 'Already have a patient account? Log in',
+                      ),
+                    ),
                 ],
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : signedInPatient
-                            ? _claimPrescription
-                            : _createPatientAccount,
-                    icon: _busy
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Icon(signedInPatient ? Icons.lock_open_outlined : Icons.person_add_alt_1),
-                    label: Text(_busy ? 'Please wait…' : signedInPatient ? 'Claim and open prescription' : 'Create account and open prescription'),
-                  ),
-                ),
-                if (!signedInPatient)
-                  TextButton(
-                    onPressed: _busy ? null : _openExistingAccountLogin,
-                    child: Text(_wrongAccount
-                        ? 'Switch to a patient account'
-                        : 'Already have a patient account? Log in'),
-                  ),
-              ],
-            ),
+              ),
             ),
           ),
         ),
@@ -3047,13 +3417,50 @@ class PatientPrescriptionViewerPage extends StatefulWidget {
 class _PatientPrescriptionViewerPageState
     extends State<PatientPrescriptionViewerPage> {
   bool _isPreparingPdf = false;
+  Map<String, dynamic> _doctorDetails = const {};
+
+  Map<String, dynamic> get _displayRecord => {
+    ...widget.record,
+    ..._doctorDetails,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMissingDoctorDetails();
+  }
+
+  Future<void> _loadMissingDoctorDetails() async {
+    final record = widget.record;
+    final signature = '${record['doctorSignatureUrl'] ?? ''}'.trim();
+    final registration = '${record['doctorRegistrationNumber'] ?? ''}'.trim();
+    if (signature.isNotEmpty && registration.isNotEmpty) return;
+    final clinicId = '${record['clinicId'] ?? ''}'.trim();
+    if (clinicId.isEmpty) return;
+    try {
+      final clinic = await FirebaseBackend.instance.loadClinic(clinicId);
+      if (!mounted || clinic == null) return;
+      setState(() {
+        _doctorDetails = {
+          if (signature.isEmpty)
+            'doctorSignatureUrl': '${clinic['signatureImage'] ?? ''}',
+          if (registration.isEmpty)
+            'doctorRegistrationNumber': '${clinic['registrationNumber'] ?? ''}',
+        };
+      });
+    } catch (error) {
+      debugPrint(
+        'Could not load saved doctor details for prescription: $error',
+      );
+    }
+  }
 
   Future<void> _downloadPdf() async {
     if (_isPreparingPdf) return;
     setState(() => _isPreparingPdf = true);
     try {
-      final bytes = await PrescriptionPdf.build(widget.record);
-      final filename = PrescriptionPdf.filename(widget.record);
+      final bytes = await PrescriptionPdf.build(_displayRecord);
+      final filename = PrescriptionPdf.filename(_displayRecord);
       if (kIsWeb) {
         final downloaded = await browser_download.downloadPdf(bytes, filename);
         if (!mounted) return;
@@ -3064,14 +3471,21 @@ class _PatientPrescriptionViewerPageState
               : 'The browser could not download the prescription PDF.',
         );
       } else {
-        final shared = await Printing.sharePdf(bytes: bytes, filename: filename);
+        final shared = await Printing.sharePdf(
+          bytes: bytes,
+          filename: filename,
+        );
         if (!mounted) return;
         if (!shared) {
-          showMessage(context, 'The PDF is ready, but this device could not open its save/share options.');
+          showMessage(
+            context,
+            'The PDF is ready, but this device could not open its save/share options.',
+          );
         }
       }
     } catch (error) {
-      if (mounted) showMessage(context, 'Could not create the prescription PDF: $error');
+      if (mounted)
+        showMessage(context, 'Could not create the prescription PDF: $error');
     } finally {
       if (mounted) setState(() => _isPreparingPdf = false);
     }
@@ -3085,8 +3499,9 @@ class _PatientPrescriptionViewerPageState
 
   @override
   Widget build(BuildContext context) {
-    final record = widget.record;
-    final date = _recordDate(record['visitDate']) ?? _recordDate(record['createdAt']);
+    final record = _displayRecord;
+    final date =
+        _recordDate(record['visitDate']) ?? _recordDate(record['createdAt']);
     final medicines = PrescriptionPdf.medicinesFor(record);
     final dateLabel = date == null
         ? 'Not recorded'
@@ -3146,25 +3561,58 @@ class _PatientPrescriptionViewerPageState
                               ),
                             ),
                             const SizedBox(height: 5),
-                            Text('Dr. ${record['doctorName'] ?? ''}', style: const TextStyle(color: Colors.white)),
-                            if ('${record['clinicAddress'] ?? ''}'.trim().isNotEmpty)
-                              Text('${record['clinicAddress']}', style: const TextStyle(color: Colors.white70)),
+                            Text(
+                              'Dr. ${record['doctorName'] ?? ''}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            if ('${record['doctorRegistrationNumber'] ?? ''}'
+                                .trim()
+                                .isNotEmpty)
+                              Text(
+                                'Medical registration no. ${record['doctorRegistrationNumber']}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if ('${record['clinicAddress'] ?? ''}'
+                                .trim()
+                                .isNotEmpty)
+                              Text(
+                                '${record['clinicAddress']}',
+                                style: const TextStyle(color: Colors.white70),
+                              ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 22),
                       const Text(
                         'PRESCRIPTION',
-                        style: TextStyle(color: _primary, fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1),
+                        style: TextStyle(
+                          color: _primary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
+                        ),
                       ),
                       const SizedBox(height: 12),
-                      _patientPrescriptionDetail('Patient name', '${record['patientName'] ?? ''}'),
-                      _patientPrescriptionDetail('Mobile number', '${record['patientPhone'] ?? ''}'),
+                      _patientPrescriptionDetail(
+                        'Patient name',
+                        '${record['patientName'] ?? ''}',
+                      ),
+                      _patientPrescriptionDetail(
+                        'Mobile number',
+                        '${record['patientPhone'] ?? ''}',
+                      ),
                       _patientPrescriptionDetail('Visit date', dateLabel),
                       const SizedBox(height: 22),
                       const Text(
                         'Medicines and dose schedule',
-                        style: TextStyle(color: _navy, fontSize: 17, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: _navy,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       if (medicines.isEmpty)
@@ -3173,19 +3621,63 @@ class _PatientPrescriptionViewerPageState
                         ...medicines.map(_medicineCard),
                       if ('${record['notes'] ?? ''}'.trim().isNotEmpty) ...[
                         const SizedBox(height: 14),
-                        const Text('Notes / advice', style: TextStyle(color: _navy, fontWeight: FontWeight.bold)),
+                        const Text(
+                          'Notes / advice',
+                          style: TextStyle(
+                            color: _navy,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         const SizedBox(height: 6),
                         Text('${record['notes']}'),
                       ],
                       const SizedBox(height: 28),
-                      const Align(
+                      Align(
                         alignment: Alignment.centerRight,
                         child: SizedBox(
                           width: 180,
                           child: Column(
                             children: [
-                              Divider(color: _muted),
-                              Text("Doctor's signature", style: TextStyle(color: _muted)),
+                              if (profilePhotoProvider(
+                                    '${record['doctorSignatureUrl'] ?? ''}',
+                                  )
+                                  case final signature?)
+                                SizedBox(
+                                  height: 60,
+                                  width: 180,
+                                  child: Image(
+                                    image: signature,
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, _, _) => const Center(
+                                      child: Text(
+                                        'Signature image unavailable',
+                                        style: TextStyle(
+                                          color: _muted,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              const Divider(color: _muted),
+                              Text(
+                                'Dr. ${record['doctorName'] ?? ''}',
+                                textAlign: TextAlign.center,
+                              ),
+                              if ('${record['doctorRegistrationNumber'] ?? ''}'
+                                  .trim()
+                                  .isNotEmpty)
+                                Text(
+                                  'Reg. no. ${record['doctorRegistrationNumber']}',
+                                  style: const TextStyle(
+                                    color: _muted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              const Text(
+                                "Doctor's signature",
+                                style: TextStyle(color: _muted, fontSize: 11),
+                              ),
                             ],
                           ),
                         ),
@@ -3202,16 +3694,22 @@ class _PatientPrescriptionViewerPageState
   }
 
   Widget _patientPrescriptionDetail(String label, String value) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: 132, child: Text(label, style: const TextStyle(color: _muted, fontWeight: FontWeight.w600))),
-            const Text(':  '),
-            Expanded(child: Text(value.isEmpty ? '—' : value)),
-          ],
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 132,
+          child: Text(
+            label,
+            style: const TextStyle(color: _muted, fontWeight: FontWeight.w600),
+          ),
         ),
-      );
+        const Text(':  '),
+        Expanded(child: Text(value.isEmpty ? '—' : value)),
+      ],
+    ),
+  );
 
   Widget _medicineCard(Map<String, String> medicine) {
     final schedule = <String>[
@@ -3234,8 +3732,16 @@ class _PatientPrescriptionViewerPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(medicine['name'] ?? '', style: const TextStyle(color: _navy, fontWeight: FontWeight.bold, fontSize: 15)),
-          if ((medicine['dosage'] ?? '').isNotEmpty) Text('Dose: ${medicine['dosage']}'),
+          Text(
+            medicine['name'] ?? '',
+            style: const TextStyle(
+              color: _navy,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+          if ((medicine['dosage'] ?? '').isNotEmpty)
+            Text('Dose: ${medicine['dosage']}'),
           const SizedBox(height: 7),
           Wrap(
             spacing: 7,
@@ -3243,15 +3749,26 @@ class _PatientPrescriptionViewerPageState
             children: [
               for (final time in schedule)
                 Chip(
-                  avatar: const Icon(Icons.check_circle, size: 16, color: _primary),
+                  avatar: const Icon(
+                    Icons.check_circle,
+                    size: 16,
+                    color: _primary,
+                  ),
                   label: Text(time),
                   visualDensity: VisualDensity.compact,
                 ),
-              if (duration.isNotEmpty) Chip(label: Text('$duration days'), visualDensity: VisualDensity.compact),
+              if (duration.isNotEmpty)
+                Chip(
+                  label: Text('$duration days'),
+                  visualDensity: VisualDensity.compact,
+                ),
             ],
           ),
           if ((medicine['instructions'] ?? '').isNotEmpty)
-            Text(medicine['instructions']!, style: const TextStyle(color: _muted)),
+            Text(
+              medicine['instructions']!,
+              style: const TextStyle(color: _muted),
+            ),
         ],
       ),
     );

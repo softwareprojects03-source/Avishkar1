@@ -47,6 +47,11 @@ class Clinic {
     required this.eveningEnd,
     required this.inviteCode,
     this.degreePhoto = '',
+    this.registrationNumber = '',
+    this.signatureImage = '',
+    this.offersOnlineConsultation = false,
+    this.onlineConsultationFee = 0,
+    this.paymentQr = '',
     this.queueEnabled = true,
     this.averageMinutes = 10,
     this.minimumEstimatedFee = 0,
@@ -81,6 +86,11 @@ class Clinic {
   String eveningEnd;
   String inviteCode;
   final String degreePhoto;
+  final String registrationNumber;
+  final String signatureImage;
+  bool offersOnlineConsultation;
+  int onlineConsultationFee;
+  final String paymentQr;
   bool queueEnabled;
   int averageMinutes;
   int minimumEstimatedFee;
@@ -101,6 +111,11 @@ class Clinic {
     'profilePhoto': profilePhoto.startsWith('https://') ? profilePhoto : '',
     'clinicPhoto': clinicPhoto.startsWith('https://') ? clinicPhoto : '',
     'degreePhoto': degreePhoto.startsWith('https://') ? degreePhoto : '',
+    'registrationNumber': registrationNumber,
+    'signatureImage': signatureImage.startsWith('https://') ? signatureImage : '',
+    'offersOnlineConsultation': offersOnlineConsultation,
+    'onlineConsultationFee': onlineConsultationFee,
+    'paymentQr': paymentQr.startsWith('https://') ? paymentQr : '',
     'morningStart': morningStart,
     'morningEnd': morningEnd,
     'eveningStart': eveningStart,
@@ -150,6 +165,11 @@ class Clinic {
       profilePhoto: '${data['profilePhoto'] ?? ''}',
       clinicPhoto: '${data['clinicPhoto'] ?? ''}',
       degreePhoto: '${data['degreePhoto'] ?? ''}',
+      registrationNumber: '${data['registrationNumber'] ?? ''}',
+      signatureImage: '${data['signatureImage'] ?? ''}',
+      offersOnlineConsultation: data['offersOnlineConsultation'] as bool? ?? false,
+      onlineConsultationFee: (data['onlineConsultationFee'] as num?)?.toInt() ?? 0,
+      paymentQr: '${data['paymentQr'] ?? ''}',
       morningStart: '${data['morningStart'] ?? ''}',
       morningEnd: '${data['morningEnd'] ?? ''}',
       eveningStart: '${data['eveningStart'] ?? ''}',
@@ -326,6 +346,10 @@ class Visit {
     this.expiresAt,
     this.completedAt,
     this.calledAt,
+    this.consultationMode = 'offline',
+    this.paymentStatus = 'not_required',
+    this.paymentReference = '',
+    this.onlineRequestId,
   });
 
   static Visit fromFirestore(
@@ -363,6 +387,10 @@ class Visit {
       expiresAt: nullableDateValue(data['expiresAt']),
       calledAt: nullableDateValue(data['calledAt']),
       completedAt: nullableDateValue(data['completedAt']),
+      consultationMode: '${data['consultationMode'] ?? 'offline'}',
+      paymentStatus: '${data['paymentStatus'] ?? 'not_required'}',
+      paymentReference: '${data['paymentReference'] ?? ''}',
+      onlineRequestId: data['onlineRequestId'] as String?,
     );
   }
 
@@ -380,6 +408,10 @@ class Visit {
   final DateTime? expiresAt;
   DateTime? completedAt;
   DateTime? calledAt;
+  final String consultationMode;
+  final String paymentStatus;
+  final String paymentReference;
+  final String? onlineRequestId;
   VisitStatus status;
 }
 
@@ -1032,6 +1064,11 @@ class DemoStore extends ChangeNotifier {
     int minimumEstimatedFee = 0,
     int maximumEstimatedFee = 0,
     int averageMinutes = 10,
+    String registrationNumber = '',
+    String signatureImage = '',
+    bool offersOnlineConsultation = false,
+    int onlineConsultationFee = 0,
+    String paymentQr = '',
     Map<int, ClinicDaySchedule>? weeklySchedule,
   }) {
     final clinic = Clinic(
@@ -1055,22 +1092,15 @@ class DemoStore extends ChangeNotifier {
       minimumEstimatedFee: minimumEstimatedFee,
       maximumEstimatedFee: maximumEstimatedFee,
       averageMinutes: averageMinutes,
+      registrationNumber: registrationNumber,
+      signatureImage: signatureImage,
+      offersOnlineConsultation: offersOnlineConsultation,
+      onlineConsultationFee: onlineConsultationFee,
+      paymentQr: paymentQr,
       weeklySchedule: weeklySchedule,
     );
     clinics.add(clinic);
-    if (!_useLocalQueueForTesting) {
-      unawaited(
-        FirebaseBackend.instance
-            .saveClinic(
-              clinic.id,
-              clinic.toFirestore(),
-              inviteCode: clinic.inviteCode,
-            )
-            .catchError((Object error) {
-              debugPrint('Could not save clinic profile: $error');
-            }),
-      );
-    } else {
+    if (_useLocalQueueForTesting) {
       _activeSessionIds[clinic.id] = clinicQueueSessionId(clinic);
     }
     nextToken[clinic.id] = 1;
@@ -1087,6 +1117,10 @@ class DemoStore extends ChangeNotifier {
     required String email,
     required String phone,
     required bool registered,
+    String consultationMode = 'offline',
+    String paymentStatus = 'not_required',
+    String paymentReference = '',
+    String? onlineRequestId,
   }) async {
     if (registered &&
         hasPatientBookedClinic(email: email, clinicId: clinicId)) {
@@ -1108,6 +1142,10 @@ class DemoStore extends ChangeNotifier {
         patientEmail: email,
         patientPhone: phone,
         registeredPatient: registered,
+        consultationMode: consultationMode,
+        paymentStatus: paymentStatus,
+        paymentReference: paymentReference,
+        onlineRequestId: onlineRequestId,
       );
       nextToken[clinicId] = token + 1;
     }
@@ -1130,6 +1168,10 @@ class DemoStore extends ChangeNotifier {
       registeredPatient: registered,
       estimatedTurnAt: estimatedTurnAt,
       expiresAt: expiresAt,
+      consultationMode: consultationMode,
+      paymentStatus: paymentStatus,
+      paymentReference: paymentReference,
+      onlineRequestId: onlineRequestId,
     );
     visits.add(visit);
     _notifiedArrivalThresholds.remove(visit.id);
@@ -1345,6 +1387,34 @@ class NetworkPhoto extends StatelessWidget {
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: const Center(child: Icon(Icons.image_not_supported)),
   );
+}
+
+class ClinicBannerPhoto extends StatelessWidget {
+  const ClinicBannerPhoto({super.key, required this.url});
+
+  final String url;
+  static const double aspectRatio = 16 / 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = profilePhotoProvider(url);
+    return AspectRatio(
+      aspectRatio: aspectRatio,
+      child: provider == null
+          ? Container(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: const Center(child: Icon(Icons.image_not_supported)),
+            )
+          : Image(
+              image: provider,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: const Center(child: Icon(Icons.image_not_supported)),
+              ),
+            ),
+    );
+  }
 }
 
 void showMessage(BuildContext context, String message) {

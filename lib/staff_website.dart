@@ -8,7 +8,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:printing/printing.dart';
+import 'image_crop_dialog.dart';
 import 'package:url_launcher/link.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'firebase_backend.dart';
 import 'medicine_catalog.dart';
@@ -539,7 +541,9 @@ class WebsiteEntry extends StatelessWidget {
                       children: [
                         Text(
                           'Choose Account Type',
-                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          textAlign: compact
+                              ? TextAlign.center
+                              : TextAlign.left,
                           style: const TextStyle(
                             color: AppColors.darkNavy,
                             fontSize: 27,
@@ -550,7 +554,9 @@ class WebsiteEntry extends StatelessWidget {
                         const SizedBox(height: 8),
                         Text(
                           'Select how you want to proceed',
-                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          textAlign: compact
+                              ? TextAlign.center
+                              : TextAlign.left,
                           style: const TextStyle(
                             color: AppColors.bodyText,
                             fontSize: 15,
@@ -678,7 +684,9 @@ class WebsiteAccountOptionsPage extends StatelessWidget {
                               backgroundColor: AppColors.background,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                side: const BorderSide(color: AppColors.lavender),
+                                side: const BorderSide(
+                                  color: AppColors.lavender,
+                                ),
                               ),
                             ),
                           ),
@@ -704,7 +712,9 @@ class WebsiteAccountOptionsPage extends StatelessWidget {
                         const SizedBox(height: 20),
                         Text(
                           '$role Access',
-                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          textAlign: compact
+                              ? TextAlign.center
+                              : TextAlign.left,
                           style: const TextStyle(
                             color: AppColors.darkNavy,
                             fontSize: 30,
@@ -715,7 +725,9 @@ class WebsiteAccountOptionsPage extends StatelessWidget {
                         const SizedBox(height: 8),
                         Text(
                           'Choose an option to continue.',
-                          textAlign: compact ? TextAlign.center : TextAlign.left,
+                          textAlign: compact
+                              ? TextAlign.center
+                              : TextAlign.left,
                           style: const TextStyle(
                             color: AppColors.bodyText,
                             fontSize: 15,
@@ -843,114 +855,114 @@ class _ClinicBrandPanel extends StatelessWidget {
           ),
         ),
         Transform.translate(
-          offset: role == null
-              ? Offset(0, compact ? -12 : -22)
-              : Offset.zero,
+          offset: role == null ? Offset(0, compact ? -12 : -22) : Offset.zero,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: role == null
-              ? [
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 16 : 28,
-                      vertical: compact ? 20 : 26,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .94),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: AppColors.secondary.withValues(alpha: .24),
-                        width: 1.2,
+                ? [
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 16 : 28,
+                        vertical: compact ? 20 : 26,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF172554).withValues(alpha: .16),
-                          blurRadius: 24,
-                          offset: const Offset(0, 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .94),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: AppColors.secondary.withValues(alpha: .24),
+                          width: 1.2,
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'SWASTHNIK',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: const Color(0xFF172554),
-                            fontSize: compact ? 29 : 40,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: compact ? 1.2 : 2.0,
-                            height: 1.05,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(
+                              0xFF172554,
+                            ).withValues(alpha: .16),
+                            blurRadius: 24,
+                            offset: const Offset(0, 10),
                           ),
-                        ),
-                        SizedBox(height: compact ? 12 : 16),
-                        Container(
-                          width: compact ? 42 : 54,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppColors.secondary,
-                            borderRadius: BorderRadius.circular(20),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'SWASTHNIK',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: const Color(0xFF172554),
+                              fontSize: compact ? 29 : 40,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: compact ? 1.2 : 2.0,
+                              height: 1.05,
+                            ),
                           ),
-                        ),
-                        SizedBox(height: compact ? 12 : 16),
-                        Text(
-                          'Smarter Clinics. Better Care.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: const Color(0xFF293A9B),
-                            fontSize: compact ? 15 : 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: .2,
-                            height: 1.35,
+                          SizedBox(height: compact ? 12 : 16),
+                          Container(
+                            width: compact ? 42 : 54,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: AppColors.secondary,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ]
-              : [
-                  Container(
-                    width: compact ? 66 : 94,
-                    height: compact ? 66 : 94,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .16),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: .35),
-                        width: 1.5,
+                          SizedBox(height: compact ? 12 : 16),
+                          Text(
+                            'Smarter Clinics. Better Care.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: const Color(0xFF293A9B),
+                              fontSize: compact ? 15 : 19,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: .2,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Icon(
-                      icon,
-                      size: compact ? 38 : 56,
-                      color: Colors.white,
+                  ]
+                : [
+                    Container(
+                      width: compact ? 66 : 94,
+                      height: compact ? 66 : 94,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .16),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: .35),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: compact ? 38 : 56,
+                        color: Colors.white,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: compact ? 10 : 18),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: compact ? 23 : 34,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -.5,
+                    SizedBox(height: compact ? 10 : 18),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 23 : 34,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    subtitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: .92),
-                      fontSize: compact ? 13 : 17,
-                      height: 1.45,
+                    const SizedBox(height: 10),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .92),
+                        fontSize: compact ? 13 : 17,
+                        height: 1.45,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
           ),
         ),
       ],
@@ -1308,6 +1320,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   final minimumFee = TextEditingController();
   final maximumFee = TextEditingController();
   final averageMinutes = TextEditingController(text: '10');
+  final registrationNumber = TextEditingController();
+  final onlineFee = TextEditingController();
   String morningStartPeriod = 'AM';
   String morningEndPeriod = 'PM';
   String eveningStartPeriod = 'PM';
@@ -1316,9 +1330,14 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
   String _selectedProfilePhotoData = '';
   String _selectedClinicPhotoData = '';
   String _degreePhotoData = '';
+  String _signatureImageData = '';
+  String _paymentQrData = '';
   String _selectedAvatarPresetId = '';
   bool _isPickingProfilePhoto = false;
   bool _isPickingClinicPhoto = false;
+  bool _offersOnlineConsultation = false;
+  bool _isPickingSignature = false;
+  bool _isPickingPaymentQr = false;
   bool _showDoctorPassword = false;
   bool _googleSelected = false;
   bool _isCreating = false;
@@ -1341,6 +1360,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       minimumFee,
       maximumFee,
       averageMinutes,
+      registrationNumber,
+      onlineFee,
     ]) {
       c.dispose();
     }
@@ -1368,11 +1389,16 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
 
   Future<void> _selectGoogleAccount() async {
     try {
-      final credential = await FirebaseBackend.instance.beginGoogleAccountSelection();
+      final credential = await FirebaseBackend.instance
+          .beginGoogleAccountSelection();
       final existing = await FirebaseBackend.instance.loadUserProfile();
       if (existing != null) {
         await FirebaseBackend.instance.signOut();
-        if (mounted) showMessage(context, 'This Google account already has a profile. Please log in instead.');
+        if (mounted)
+          showMessage(
+            context,
+            'This Google account already has a profile. Please log in instead.',
+          );
         return;
       }
       if (!mounted) return;
@@ -1385,7 +1411,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
     } on FirebaseAuthException catch (error) {
       if (mounted) showMessage(context, _staffAuthError(error));
     } catch (error) {
-      if (mounted) showMessage(context, 'Google account selection failed: $error');
+      if (mounted)
+        showMessage(context, 'Google account selection failed: $error');
     }
   }
 
@@ -1426,22 +1453,16 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
         showMessage(context, 'Choose a clinic photo smaller than 5 MB.');
         return;
       }
-      final extension = (file.extension ?? '').toLowerCase();
-      final mimeType = switch (extension) {
-        'png' => 'image/png',
-        'jpg' || 'jpeg' => 'image/jpeg',
-        'webp' => 'image/webp',
-        'gif' => 'image/gif',
-        _ => null,
-      };
-      if (mimeType == null) {
-        showMessage(context, 'Choose a JPG, PNG, WEBP, or GIF image.');
-        return;
-      }
-      setState(
-        () => _selectedClinicPhotoData =
-            'data:$mimeType;base64,${base64Encode(bytes)}',
+      final cropped = await showImageCropDialog(
+        context: context,
+        bytes: bytes,
+        title: 'Adjust clinic photo',
+        aspectRatio: 16 / 5,
+        outputWidth: 1600,
       );
+      if (cropped != null && mounted) {
+        setState(() => _selectedClinicPhotoData = cropped);
+      }
     } catch (error) {
       if (mounted) {
         showMessage(context, 'Could not open the image picker: $error');
@@ -1505,29 +1526,89 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
         return;
       }
 
-      final extension = (file.extension ?? '').toLowerCase();
-      final mimeType = switch (extension) {
-        'png' => 'image/png',
-        'jpg' || 'jpeg' => 'image/jpeg',
-        'webp' => 'image/webp',
-        'gif' => 'image/gif',
-        _ => null,
-      };
-      if (mimeType == null) {
-        showMessage(context, 'Choose a JPG, PNG, WEBP, or GIF image.');
-        return;
+      final cropped = await showImageCropDialog(
+        context: context,
+        bytes: bytes,
+        title: 'Adjust doctor profile photo',
+        aspectRatio: 1,
+        outputWidth: 900,
+      );
+      if (cropped != null && mounted) {
+        setState(() {
+          _selectedProfilePhotoData = cropped;
+          _selectedAvatarPresetId = '';
+        });
       }
-      setState(() {
-        _selectedProfilePhotoData =
-            'data:$mimeType;base64,${base64Encode(bytes)}';
-        _selectedAvatarPresetId = '';
-      });
     } catch (error) {
       if (mounted) {
         showMessage(context, 'Could not open the image picker: $error');
       }
     } finally {
       if (mounted) setState(() => _isPickingProfilePhoto = false);
+    }
+  }
+
+  Future<void> _browseSignature() async {
+    if (_isPickingSignature) return;
+    setState(() => _isPickingSignature = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.image,
+        dialogTitle: 'Choose doctor signature image',
+      );
+      if (files.isEmpty) return;
+      final bytes = await files.first.readAsBytes();
+      if (!mounted) return;
+      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+        showMessage(context, 'Choose a signature image smaller than 5 MB.');
+        return;
+      }
+      final cropped = await showImageCropDialog(
+        context: context,
+        bytes: bytes,
+        title: 'Crop doctor signature',
+        aspectRatio: 3.2,
+        transparentPng: true,
+        outputWidth: 900,
+      );
+      if (cropped != null && mounted)
+        setState(() => _signatureImageData = cropped);
+    } catch (error) {
+      if (mounted)
+        showMessage(context, 'Could not open the signature image: $error');
+    } finally {
+      if (mounted) setState(() => _isPickingSignature = false);
+    }
+  }
+
+  Future<void> _browsePaymentQr() async {
+    if (_isPickingPaymentQr) return;
+    setState(() => _isPickingPaymentQr = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.image,
+        dialogTitle: 'Choose clinic payment QR code',
+      );
+      if (files.isEmpty) return;
+      final bytes = await files.first.readAsBytes();
+      if (!mounted) return;
+      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+        showMessage(context, 'Choose a QR image smaller than 5 MB.');
+        return;
+      }
+      final cropped = await showImageCropDialog(
+        context: context,
+        bytes: bytes,
+        title: 'Crop payment QR code',
+        aspectRatio: 1,
+        outputWidth: 900,
+      );
+      if (cropped != null && mounted) setState(() => _paymentQrData = cropped);
+    } catch (error) {
+      if (mounted)
+        showMessage(context, 'Could not open the payment QR: $error');
+    } finally {
+      if (mounted) setState(() => _isPickingPaymentQr = false);
     }
   }
 
@@ -1542,6 +1623,25 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
       showMessage(
         context,
         'Upload a clinic exterior or banner photo to continue.',
+      );
+      return;
+    }
+    if (_signatureImageData.isEmpty) {
+      showMessage(context, 'Upload the doctor’s signature image to continue.');
+      return;
+    }
+    if (registrationNumber.text.trim().isEmpty) {
+      showMessage(context, 'Enter the doctor’s medical registration number.');
+      return;
+    }
+    final onlineFeeValue = int.tryParse(onlineFee.text.trim());
+    if (_offersOnlineConsultation &&
+        (_paymentQrData.isEmpty ||
+            onlineFeeValue == null ||
+            onlineFeeValue < 1)) {
+      showMessage(
+        context,
+        'Online consultation needs a payment QR and a valid fee.',
       );
       return;
     }
@@ -1579,105 +1679,129 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
     final minFee = int.tryParse(minimumFee.text.trim());
     final maxFee = int.tryParse(maximumFee.text.trim());
     if (minFee == null || maxFee == null || minFee < 0 || maxFee < minFee) {
-      showMessage(context, 'Enter valid estimated fees; maximum must be at least the minimum.');
+      showMessage(
+        context,
+        'Enter valid estimated fees; maximum must be at least the minimum.',
+      );
       return;
     }
     final averageDuration = int.tryParse(averageMinutes.text.trim());
-    if (averageDuration == null || averageDuration < 1 || averageDuration > 240) {
-      showMessage(context, 'Enter an average consultation time between 1 and 240 minutes.');
+    if (averageDuration == null ||
+        averageDuration < 1 ||
+        averageDuration > 240) {
+      showMessage(
+        context,
+        'Enter an average consultation time between 1 and 240 minutes.',
+      );
       return;
     }
 
     setState(() => _isCreating = true);
     try {
+      final normalizedEmail = email.text.trim();
+      _selectedAvatarPresetByEmail[normalizedEmail.toLowerCase()] =
+          _selectedAvatarPresetId;
 
-    final normalizedEmail = email.text.trim();
-    _selectedAvatarPresetByEmail[normalizedEmail.toLowerCase()] =
-        _selectedAvatarPresetId;
+      try {
+        final backend = FirebaseBackend.instance;
+        if (_googleSelected) {
+          await backend.saveGoogleProfile(
+            role: 'Doctor',
+            name: doctor.text,
+            phone: phone.text,
+          );
+        } else if (backend.currentUser?.email?.toLowerCase() !=
+                normalizedEmail.toLowerCase() ||
+            (await backend.loadUserProfile()) == null) {
+          await backend.register(
+            name: doctor.text.trim(),
+            email: normalizedEmail,
+            phone: phone.text.trim(),
+            password: doctorPassword.text,
+            role: 'Doctor',
+          );
+        }
+        if (_selectedProfilePhotoData.startsWith('data:image/')) {
+          _selectedProfilePhotoData = await backend.uploadImageDataUrl(
+            dataUrl: _selectedProfilePhotoData,
+            imageType: 'doctor_profile',
+          );
+        }
+        if (_selectedClinicPhotoData.startsWith('data:image/')) {
+          _selectedClinicPhotoData = await backend.uploadImageDataUrl(
+            dataUrl: _selectedClinicPhotoData,
+            imageType: 'clinic_banner',
+          );
+        }
+        if (_signatureImageData.startsWith('data:image/')) {
+          _signatureImageData = await backend.uploadImageDataUrl(
+            dataUrl: _signatureImageData,
+            imageType: 'doctor_signature',
+          );
+        }
+        if (_paymentQrData.startsWith('data:image/')) {
+          _paymentQrData = await backend.uploadImageDataUrl(
+            dataUrl: _paymentQrData,
+            imageType: 'clinic_payment_qr',
+          );
+        }
+        if (_degreePhotoData.startsWith('data:image/')) {
+          _degreePhotoData = await backend.uploadImageDataUrl(
+            dataUrl: _degreePhotoData,
+            imageType: 'degree_certificate',
+          );
+        }
+      } on FirebaseAuthException catch (error) {
+        showMessage(context, _staffAuthError(error));
+        return;
+      } catch (error) {
+        showMessage(context, 'Could not create the account: $error');
+        return;
+      }
 
-    try {
-      final backend = FirebaseBackend.instance;
-      if (_googleSelected) {
-        await backend.saveGoogleProfile(
-          role: 'Doctor',
-          name: doctor.text,
-          phone: phone.text,
-        );
-      } else if (backend.currentUser?.email?.toLowerCase() !=
-              normalizedEmail.toLowerCase() ||
-          (await backend.loadUserProfile()) == null) {
-        await backend.register(
-          name: doctor.text.trim(),
-          email: normalizedEmail,
-          phone: phone.text.trim(),
-          password: doctorPassword.text,
-          role: 'Doctor',
-        );
-      }
-      if (_selectedProfilePhotoData.startsWith('data:image/')) {
-        _selectedProfilePhotoData = await backend.uploadImageDataUrl(
-          dataUrl: _selectedProfilePhotoData,
-          imageType: 'doctor_profile',
-        );
-      }
-      if (_selectedClinicPhotoData.startsWith('data:image/')) {
-        _selectedClinicPhotoData = await backend.uploadImageDataUrl(
-          dataUrl: _selectedClinicPhotoData,
-          imageType: 'clinic_banner',
-        );
-      }
-      if (_degreePhotoData.startsWith('data:image/')) {
-        _degreePhotoData = await backend.uploadImageDataUrl(
-          dataUrl: _degreePhotoData,
-          imageType: 'degree_certificate',
-        );
-      }
-    } on FirebaseAuthException catch (error) {
-      showMessage(context, _staffAuthError(error));
-      return;
-    } catch (error) {
-      showMessage(context, 'Could not create the account: $error');
-      return;
-    }
-
-    final created = DemoStore.instance.createClinic(
-      doctorName: doctor.text.trim(),
-      clinicName: clinic.text.trim(),
-      speciality: _selectedSpeciality == 'Other'
-          ? otherSpeciality.text.trim()
-          : _selectedSpeciality!,
-      specialityCategory: _selectedSpeciality!,
-      qualification: qualification.text.trim(),
-      address: address.text.trim(),
-      phone: phone.text.trim(),
-      email: normalizedEmail,
-      profilePhoto: _selectedProfilePhotoData,
-      degreePhoto: _degreePhotoData,
-      clinicPhoto: _selectedClinicPhotoData,
-      morningStart: '${morningStart.text.trim()} $morningStartPeriod',
-      morningEnd: '${morningEnd.text.trim()} $morningEndPeriod',
-      eveningStart: '${eveningStart.text.trim()} $eveningStartPeriod',
-      eveningEnd: '${eveningEnd.text.trim()} $eveningEndPeriod',
-      minimumEstimatedFee: minFee,
-      maximumEstimatedFee: maxFee,
-      averageMinutes: averageDuration,
-    );
-    try {
-      await FirebaseBackend.instance.saveClinic(
-        created.id,
-        created.toFirestore(),
-        inviteCode: created.inviteCode,
+      final created = DemoStore.instance.createClinic(
+        doctorName: doctor.text.trim(),
+        clinicName: clinic.text.trim(),
+        speciality: _selectedSpeciality == 'Other'
+            ? otherSpeciality.text.trim()
+            : _selectedSpeciality!,
+        specialityCategory: _selectedSpeciality!,
+        qualification: qualification.text.trim(),
+        address: address.text.trim(),
+        phone: phone.text.trim(),
+        email: normalizedEmail,
+        profilePhoto: _selectedProfilePhotoData,
+        degreePhoto: _degreePhotoData,
+        clinicPhoto: _selectedClinicPhotoData,
+        morningStart: '${morningStart.text.trim()} $morningStartPeriod',
+        morningEnd: '${morningEnd.text.trim()} $morningEndPeriod',
+        eveningStart: '${eveningStart.text.trim()} $eveningStartPeriod',
+        eveningEnd: '${eveningEnd.text.trim()} $eveningEndPeriod',
+        minimumEstimatedFee: minFee,
+        maximumEstimatedFee: maxFee,
+        averageMinutes: averageDuration,
+        registrationNumber: registrationNumber.text.trim(),
+        signatureImage: _signatureImageData,
+        offersOnlineConsultation: _offersOnlineConsultation,
+        onlineConsultationFee: _offersOnlineConsultation ? onlineFeeValue! : 0,
+        paymentQr: _paymentQrData,
       );
-      await DemoStore.instance.loadFirebaseClinics();
-    } catch (error) {
-      showMessage(context, 'Clinic profile could not be saved: $error');
-      return;
-    }
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => DoctorCreatedPage(clinic: created)),
-      (_) => false,
-    );
+      try {
+        await FirebaseBackend.instance.saveClinic(
+          created.id,
+          created.toFirestore(),
+          inviteCode: created.inviteCode,
+        );
+        await DemoStore.instance.loadFirebaseClinics();
+      } catch (error) {
+        showMessage(context, 'Clinic profile could not be saved: $error');
+        return;
+      }
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => DoctorCreatedPage(clinic: created)),
+        (_) => false,
+      );
     } finally {
       if (mounted) setState(() => _isCreating = false);
     }
@@ -1719,9 +1843,15 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
-                        onPressed: _googleSelected ? null : _selectGoogleAccount,
+                        onPressed: _googleSelected
+                            ? null
+                            : _selectGoogleAccount,
                         icon: const Icon(Icons.g_mobiledata, size: 24),
-                        label: Text(_googleSelected ? 'Google account selected' : 'Continue with Google'),
+                        label: Text(
+                          _googleSelected
+                              ? 'Google account selected'
+                              : 'Continue with Google',
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Container(
@@ -1796,6 +1926,92 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                         validator: requiredValue,
                       ),
                       const SizedBox(height: 12),
+                      TextFormField(
+                        controller: registrationNumber,
+                        validator: requiredValue,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: const InputDecoration(
+                          labelText: 'Medical registration number *',
+                          helperText:
+                              'Enter the professional registration number issued to this doctor.',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.background.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Prescription signature image *',
+                              style: TextStyle(
+                                color: AppColors.darkNavy,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Crop a clear signature. The same saved image will appear on each prescription.',
+                              style: TextStyle(
+                                color: AppColors.bodyText,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            AspectRatio(
+                              aspectRatio: 3.2,
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  border: Border.all(color: AppColors.border),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: _signatureImageData.isEmpty
+                                    ? const Icon(
+                                        Icons.draw_outlined,
+                                        color: AppColors.secondary,
+                                        size: 32,
+                                      )
+                                    : Image(
+                                        image: profilePhotoProvider(
+                                          _signatureImageData,
+                                        )!,
+                                        fit: BoxFit.contain,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: _isPickingSignature
+                                  ? null
+                                  : _browseSignature,
+                              icon: _isPickingSignature
+                                  ? const SizedBox(
+                                      width: 17,
+                                      height: 17,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.draw_outlined),
+                              label: Text(
+                                _signatureImageData.isEmpty
+                                    ? 'Upload and crop signature *'
+                                    : 'Change signature',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: _selectedSpeciality,
                         decoration: const InputDecoration(
@@ -1856,7 +2072,9 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                               validator: _validateEmail,
                               decoration: InputDecoration(
                                 labelText: 'Email address *',
-                                suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
+                                suffixIcon: _googleSelected
+                                    ? const Icon(Icons.verified_outlined)
+                                    : null,
                               ),
                             ),
                           ),
@@ -1883,29 +2101,33 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                         validator: requiredValue,
                       ),
                       const SizedBox(height: 12),
-                      if (!_googleSelected) TextFormField(
-                        controller: doctorPassword,
-                        obscureText: !_showDoctorPassword,
-                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                        validator: _validateDoctorPassword,
-                        decoration: InputDecoration(
-                          labelText: 'Set password *',
-                          helperText: 'Use 6–60 characters.',
-                          suffixIcon: IconButton(
-                            tooltip: _showDoctorPassword
-                                ? 'Hide password'
-                                : 'Show password',
-                            onPressed: () => setState(
-                              () => _showDoctorPassword = !_showDoctorPassword,
-                            ),
-                            icon: Icon(
-                              _showDoctorPassword
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
+                      if (!_googleSelected)
+                        TextFormField(
+                          controller: doctorPassword,
+                          obscureText: !_showDoctorPassword,
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(60),
+                          ],
+                          validator: _validateDoctorPassword,
+                          decoration: InputDecoration(
+                            labelText: 'Set password *',
+                            helperText: 'Use 6–60 characters.',
+                            suffixIcon: IconButton(
+                              tooltip: _showDoctorPassword
+                                  ? 'Hide password'
+                                  : 'Show password',
+                              onPressed: () => setState(
+                                () =>
+                                    _showDoctorPassword = !_showDoctorPassword,
+                              ),
+                              icon: Icon(
+                                _showDoctorPassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: _browseDegreePhoto,
@@ -1944,9 +2166,14 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                             ),
                             const SizedBox(height: 10),
                             if (_selectedClinicPhotoData.isNotEmpty)
-                              NetworkPhoto(
-                                url: _selectedClinicPhotoData,
-                                height: 140,
+                              AspectRatio(
+                                aspectRatio: 16 / 5,
+                                child: Image(
+                                  image: profilePhotoProvider(
+                                    _selectedClinicPhotoData,
+                                  )!,
+                                  fit: BoxFit.cover,
+                                ),
                               )
                             else
                               Container(
@@ -2051,8 +2278,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                             keyboardType: TextInputType.number,
                             validator: (value) =>
                                 int.tryParse(value?.trim() ?? '') == null
-                                    ? 'Enter minimum fee'
-                                    : null,
+                                ? 'Enter minimum fee'
+                                : null,
                             decoration: const InputDecoration(
                               labelText: 'Minimum fee (₹) *',
                               hintText: 'e.g. 1000',
@@ -2063,8 +2290,8 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                             keyboardType: TextInputType.number,
                             validator: (value) =>
                                 int.tryParse(value?.trim() ?? '') == null
-                                    ? 'Enter maximum fee'
-                                    : null,
+                                ? 'Enter maximum fee'
+                                : null,
                             decoration: const InputDecoration(
                               labelText: 'Maximum fee (₹) *',
                               hintText: 'e.g. 1200',
@@ -2072,7 +2299,11 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                           );
                           if (constraints.maxWidth < 440) {
                             return Column(
-                              children: [minField, const SizedBox(height: 10), maxField],
+                              children: [
+                                minField,
+                                const SizedBox(height: 10),
+                                maxField,
+                              ],
                             );
                           }
                           return Row(
@@ -2084,11 +2315,84 @@ class _DoctorCreateAccountPageState extends State<DoctorCreateAccountPage> {
                           );
                         },
                       ),
+                      const SizedBox(height: 16),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: _offersOnlineConsultation,
+                        onChanged: (value) =>
+                            setState(() => _offersOnlineConsultation = value),
+                        title: const Text('Offer online consultations'),
+                        subtitle: const Text(
+                          'Patients can request online visits only when this is enabled.',
+                        ),
+                      ),
+                      if (_offersOnlineConsultation) ...[
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: onlineFee,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          validator: (value) {
+                            if (!_offersOnlineConsultation) return null;
+                            final amount = int.tryParse(value?.trim() ?? '');
+                            return amount == null || amount < 1
+                                ? 'Enter the online consultation fee'
+                                : null;
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Online consultation fee (₹) *',
+                            prefixIcon: Icon(Icons.currency_rupee),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (_paymentQrData.isNotEmpty)
+                          Center(
+                            child: Image(
+                              image: profilePhotoProvider(_paymentQrData)!,
+                              width: 180,
+                              height: 180,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: _isPickingPaymentQr
+                              ? null
+                              : _browsePaymentQr,
+                          icon: _isPickingPaymentQr
+                              ? const SizedBox(
+                                  width: 17,
+                                  height: 17,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.qr_code_2),
+                          label: Text(
+                            _paymentQrData.isEmpty
+                                ? 'Upload payment QR code *'
+                                : 'Change payment QR code',
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Online requests are added to the queue only after clinic staff verifies the UPI payment and approves the request.',
+                            style: TextStyle(
+                              color: AppColors.bodyText,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
                       TextFormField(
                         controller: averageMinutes,
                         keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
                         validator: (value) {
                           final minutes = int.tryParse(value?.trim() ?? '');
                           return minutes == null || minutes < 1 || minutes > 240
@@ -2660,11 +2964,16 @@ class _ReceptionistCreateAccountPageState
 
   Future<void> _selectGoogleAccount() async {
     try {
-      final credential = await FirebaseBackend.instance.beginGoogleAccountSelection();
+      final credential = await FirebaseBackend.instance
+          .beginGoogleAccountSelection();
       final existing = await FirebaseBackend.instance.loadUserProfile();
       if (existing != null) {
         await FirebaseBackend.instance.signOut();
-        if (mounted) showMessage(context, 'This Google account already has a profile. Please log in instead.');
+        if (mounted)
+          showMessage(
+            context,
+            'This Google account already has a profile. Please log in instead.',
+          );
         return;
       }
       if (!mounted) return;
@@ -2677,7 +2986,8 @@ class _ReceptionistCreateAccountPageState
     } on FirebaseAuthException catch (error) {
       if (mounted) showMessage(context, _staffAuthError(error));
     } catch (error) {
-      if (mounted) showMessage(context, 'Google account selection failed: $error');
+      if (mounted)
+        showMessage(context, 'Google account selection failed: $error');
     }
   }
 
@@ -2787,7 +3097,11 @@ class _ReceptionistCreateAccountPageState
                     OutlinedButton.icon(
                       onPressed: _googleSelected ? null : _selectGoogleAccount,
                       icon: const Icon(Icons.g_mobiledata, size: 24),
-                      label: Text(_googleSelected ? 'Google account selected' : 'Continue with Google'),
+                      label: Text(
+                        _googleSelected
+                            ? 'Google account selected'
+                            : 'Continue with Google',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     LabeledField(
@@ -2805,34 +3119,37 @@ class _ReceptionistCreateAccountPageState
                       validator: _validateEmail,
                       decoration: InputDecoration(
                         labelText: 'Email address *',
-                        suffixIcon: _googleSelected ? const Icon(Icons.verified_outlined) : null,
+                        suffixIcon: _googleSelected
+                            ? const Icon(Icons.verified_outlined)
+                            : null,
                       ),
                     ),
                     if (!_googleSelected) const SizedBox(height: 12),
-                    if (!_googleSelected) TextFormField(
-                      controller: password,
-                      obscureText: !showPassword,
-                      inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                      validator: (value) => value == null || value.isEmpty
-                          ? 'Password is required'
-                          : null,
-                      decoration: InputDecoration(
-                        labelText: 'Set password *',
-                        helperText: 'Use 6–60 characters.',
-                        suffixIcon: IconButton(
-                          tooltip: showPassword
-                              ? 'Hide password'
-                              : 'Show password',
-                          onPressed: () =>
-                              setState(() => showPassword = !showPassword),
-                          icon: Icon(
-                            showPassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
+                    if (!_googleSelected)
+                      TextFormField(
+                        controller: password,
+                        obscureText: !showPassword,
+                        inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                        validator: (value) => value == null || value.isEmpty
+                            ? 'Password is required'
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: 'Set password *',
+                          helperText: 'Use 6–60 characters.',
+                          suffixIcon: IconButton(
+                            tooltip: showPassword
+                                ? 'Hide password'
+                                : 'Show password',
+                            onPressed: () =>
+                                setState(() => showPassword = !showPassword),
+                            icon: Icon(
+                              showPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
                           ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 12),
                     LabeledField(
                       controller: code,
@@ -3090,7 +3407,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
       return;
     }
     if (!RegExp(r'^\d{10}$').hasMatch(phone)) {
-      showMessage(context, 'Enter the walk-in patient’s 10-digit mobile number.');
+      showMessage(
+        context,
+        'Enter the walk-in patient’s 10-digit mobile number.',
+      );
       return;
     }
     try {
@@ -3122,7 +3442,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
                 if (clinic.clinicPhoto.isNotEmpty) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: NetworkPhoto(url: clinic.clinicPhoto, height: 120),
+                    child: ClinicBannerPhoto(url: clinic.clinicPhoto),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -3517,7 +3837,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
       );
       if (!mounted) return;
       if (record['_patientArchiveSaved'] == false) {
-        showMessage(context, 'Saved to the clinic. Patient account copy could not be saved.');
+        showMessage(
+          context,
+          'Saved to the clinic. Patient account copy could not be saved.',
+        );
       }
       try {
         final pdfBytes = await PrescriptionPdf.build(record);
@@ -3528,11 +3851,16 @@ class _StaffDashboardState extends State<StaffDashboard> {
         if (!mounted) return;
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
-            builder: (_) => _StaffPrescriptionPdfPage(record: record, pdfBytes: pdfBytes),
+            builder: (_) =>
+                _StaffPrescriptionPdfPage(record: record, pdfBytes: pdfBytes),
           ),
         );
       } catch (error) {
-        if (mounted) showMessage(context, 'Prescription saved, but PDF generation failed: $error');
+        if (mounted)
+          showMessage(
+            context,
+            'Prescription saved, but PDF generation failed: $error',
+          );
       }
     } catch (error) {
       if (mounted) showMessage(context, 'Could not save prescription: $error');
@@ -3546,7 +3874,8 @@ class _StaffDashboardState extends State<StaffDashboard> {
         filename: PrescriptionPdf.filename(record),
       );
     } catch (error) {
-      if (mounted) showMessage(context, 'Could not share prescription PDF: $error');
+      if (mounted)
+        showMessage(context, 'Could not share prescription PDF: $error');
     }
   }
 
@@ -3588,7 +3917,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
               stream: FirebaseBackend.instance.watchPrescriptions(clinic.id),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Text('Could not load prescriptions: ${snapshot.error}');
+                  return Text(
+                    'Could not load prescriptions: ${snapshot.error}',
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const Padding(
@@ -3629,7 +3960,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.person_outline, color: AppColors.secondary),
+                              const Icon(
+                                Icons.person_outline,
+                                color: AppColors.secondary,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -3643,15 +3977,22 @@ class _StaffDashboardState extends State<StaffDashboard> {
                               if (date != null)
                                 Text(
                                   '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
-                                  style: const TextStyle(color: AppColors.bodyText, fontSize: 12),
+                                  style: const TextStyle(
+                                    color: AppColors.bodyText,
+                                    fontSize: 12,
+                                  ),
                                 ),
                             ],
                           ),
                           const SizedBox(height: 10),
-                          if ((record['patientPhone'] ?? '').toString().isNotEmpty) ...[
+                          if ((record['patientPhone'] ?? '')
+                              .toString()
+                              .isNotEmpty) ...[
                             const SizedBox(height: 4),
-                            Text('Mobile: ${record['patientPhone']}',
-                                style: const TextStyle(color: AppColors.bodyText)),
+                            Text(
+                              'Mobile: ${record['patientPhone']}',
+                              style: const TextStyle(color: AppColors.bodyText),
+                            ),
                           ],
                           const SizedBox(height: 8),
                           SelectableText('${record['prescriptionText'] ?? ''}'),
@@ -4305,6 +4646,8 @@ class _StaffDashboardState extends State<StaffDashboard> {
             ],
           ),
           const SizedBox(height: 16),
+          _OnlinePaymentRequestsPanel(clinicId: clinic.id),
+          const SizedBox(height: 16),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -4351,8 +4694,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
                       visit: visit,
                       isDoctor: isDoctor,
                       clinic: clinic,
-                      onPrescribe: isDoctor && visit.status == VisitStatus.called
-                          ? () => _showAddPrescriptionDialog(clinic, visit: visit)
+                      onPrescribe:
+                          isDoctor && visit.status == VisitStatus.called
+                          ? () =>
+                                _showAddPrescriptionDialog(clinic, visit: visit)
                           : null,
                     ),
                   )
@@ -4820,6 +5165,11 @@ class _StaffDashboardState extends State<StaffDashboard> {
               children: [
                 _DetailItem(label: 'Address', value: clinic.address),
                 _DetailItem(label: 'Contact Number', value: clinic.phone),
+                if (clinic.registrationNumber.trim().isNotEmpty)
+                  _DetailItem(
+                    label: 'Medical registration number',
+                    value: clinic.registrationNumber,
+                  ),
                 _DetailItem(label: 'Email', value: clinic.email),
                 _DetailItem(label: 'Timings', value: clinic.timings),
                 _DetailItem(
@@ -4828,7 +5178,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
                 ),
                 _DetailItem(
                   label: 'Estimated fees',
-                  value: clinic.minimumEstimatedFee > 0 || clinic.maximumEstimatedFee > 0
+                  value:
+                      clinic.minimumEstimatedFee > 0 ||
+                          clinic.maximumEstimatedFee > 0
                       ? '₹${clinic.minimumEstimatedFee} – ₹${clinic.maximumEstimatedFee}'
                       : 'Not set',
                 ),
@@ -4951,10 +5303,14 @@ class _StaffDashboardState extends State<StaffDashboard> {
     ],
   );
 
-  Future<void> _editStaffProfile(Clinic clinic, {required bool isDoctor}) async {
+  Future<void> _editStaffProfile(
+    Clinic clinic, {
+    required bool isDoctor,
+  }) async {
     final profile = await FirebaseBackend.instance.loadUserProfile();
     final name = TextEditingController(
-      text: '${profile?['name'] ?? FirebaseBackend.instance.currentUser?.displayName ?? ''}',
+      text:
+          '${profile?['name'] ?? FirebaseBackend.instance.currentUser?.displayName ?? ''}',
     );
     final phone = TextEditingController(
       text: '${profile?['phone'] ?? (isDoctor ? clinic.phone : '')}',
@@ -5000,7 +5356,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
       final normalizedName = name.text.trim();
       final normalizedPhone = phone.text.trim();
       if (normalizedName.isEmpty || normalizedPhone.length != 10) {
-        showMessage(context, 'Enter a name and a valid 10-digit mobile number.');
+        showMessage(
+          context,
+          'Enter a name and a valid 10-digit mobile number.',
+        );
       } else {
         try {
           await FirebaseBackend.instance.updateStaffProfile(
@@ -5092,6 +5451,13 @@ class _StaffDashboardState extends State<StaffDashboard> {
               value: isDoctor ? 'Doctor' : 'Receptionist',
             ),
             _DetailItem(label: 'Clinic', value: clinic.clinicName),
+            if (isDoctor)
+              _DetailItem(
+                label: 'Medical registration number',
+                value: clinic.registrationNumber.isEmpty
+                    ? '—'
+                    : clinic.registrationNumber,
+              ),
             _DetailItem(
               label: 'Contact Number',
               value: isDoctor ? clinic.phone : (_staffProfilePhone ?? '—'),
@@ -5438,7 +5804,7 @@ class _DoctorHeroWelcomeBanner extends StatelessWidget {
               ? SizedBox(
                   width: 170,
                   height: 105,
-                  child: NetworkPhoto(url: clinic.clinicPhoto, height: 105),
+                  child: ClinicBannerPhoto(url: clinic.clinicPhoto),
                 )
               : Container(
                   width: 150,
@@ -5713,7 +6079,12 @@ class _DetailItem extends StatelessWidget {
 }
 
 class _PrescriptionDraft {
-  const _PrescriptionDraft({required this.patientName, required this.patientPhone, required this.medicines, required this.notes});
+  const _PrescriptionDraft({
+    required this.patientName,
+    required this.patientPhone,
+    required this.medicines,
+    required this.notes,
+  });
   final String patientName;
   final String patientPhone;
   final List<Map<String, dynamic>> medicines;
@@ -5726,14 +6097,17 @@ class _PrescriptionComposerPage extends StatefulWidget {
   final Visit? visit;
 
   @override
-  State<_PrescriptionComposerPage> createState() => _PrescriptionComposerPageState();
+  State<_PrescriptionComposerPage> createState() =>
+      _PrescriptionComposerPageState();
 }
 
 class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
   late final TextEditingController _patientName;
   late final TextEditingController _patientPhone;
   late final TextEditingController _notes;
-  final List<_PrescriptionMedicineRowState> _medicineRows = [_PrescriptionMedicineRowState()];
+  final List<_PrescriptionMedicineRowState> _medicineRows = [
+    _PrescriptionMedicineRowState(),
+  ];
   List<String> _suggestions = [];
   List<MedicineCatalogEntry> _catalog = [];
   bool _loadingSuggestions = true;
@@ -5742,16 +6116,27 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
   void initState() {
     super.initState();
     _patientName = TextEditingController(text: widget.visit?.patientName ?? '');
-    _patientPhone = TextEditingController(text: widget.visit?.patientPhone ?? '');
+    _patientPhone = TextEditingController(
+      text: widget.visit?.patientPhone ?? '',
+    );
     _notes = TextEditingController();
-    MedicineCatalog.load().then((items) {
-      if (mounted) setState(() => _catalog = items);
-    }).catchError((_) {});
-    FirebaseBackend.instance.loadMedicineSuggestions(widget.clinic.id).then((items) {
-      if (mounted) setState(() { _suggestions = items; _loadingSuggestions = false; });
-    }).catchError((_) {
-      if (mounted) setState(() => _loadingSuggestions = false);
-    });
+    MedicineCatalog.load()
+        .then((items) {
+          if (mounted) setState(() => _catalog = items);
+        })
+        .catchError((_) {});
+    FirebaseBackend.instance
+        .loadMedicineSuggestions(widget.clinic.id)
+        .then((items) {
+          if (mounted)
+            setState(() {
+              _suggestions = items;
+              _loadingSuggestions = false;
+            });
+        })
+        .catchError((_) {
+          if (mounted) setState(() => _loadingSuggestions = false);
+        });
   }
 
   @override
@@ -5759,7 +6144,9 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
     _patientName.dispose();
     _patientPhone.dispose();
     _notes.dispose();
-    for (final row in _medicineRows) { row.dispose(); }
+    for (final row in _medicineRows) {
+      row.dispose();
+    }
     super.dispose();
   }
 
@@ -5772,9 +6159,12 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
       final hasDose = row.morning || row.afternoon || row.evening;
       if (name.isEmpty && daysText.isEmpty && !hasDose) continue;
       if (name.isEmpty || days == null || days < 1 || !hasDose) {
-        throw const FormatException('For each medicine, enter its name, select dose times, and enter the number of days.');
+        throw const FormatException(
+          'For each medicine, enter its name, select dose times, and enter the number of days.',
+        );
       }
-      final dosage = '${row.morning ? 1 : 0}-${row.afternoon ? 1 : 0}-${row.evening ? 1 : 0}';
+      final dosage =
+          '${row.morning ? 1 : 0}-${row.afternoon ? 1 : 0}-${row.evening ? 1 : 0}';
       result.add({
         'name': name,
         'dosage': dosage,
@@ -5787,7 +6177,8 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
         'evening': row.evening,
       });
     }
-    if (result.isEmpty) throw const FormatException('Enter at least one medicine.');
+    if (result.isEmpty)
+      throw const FormatException('Enter at least one medicine.');
     return result;
   }
 
@@ -5797,12 +6188,15 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
       return;
     }
     try {
-      Navigator.pop(context, _PrescriptionDraft(
-        patientName: _patientName.text.trim(),
-        patientPhone: _patientPhone.text.trim(),
-        medicines: _collectMedicines(),
-        notes: _notes.text.trim(),
-      ));
+      Navigator.pop(
+        context,
+        _PrescriptionDraft(
+          patientName: _patientName.text.trim(),
+          patientPhone: _patientPhone.text.trim(),
+          medicines: _collectMedicines(),
+          notes: _notes.text.trim(),
+        ),
+      );
     } on FormatException catch (error) {
       showMessage(context, error.message.toString());
     }
@@ -5811,106 +6205,199 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.visit == null ? 'New prescription' : 'Prescribe for ${widget.visit!.patientName}')),
+      appBar: AppBar(
+        title: Text(
+          widget.visit == null
+              ? 'New prescription'
+              : 'Prescribe for ${widget.visit!.patientName}',
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
-          child: ListView(padding: const EdgeInsets.all(24), children: [
-            Text('Patient details', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Wrap(spacing: 14, runSpacing: 12, children: [
-              SizedBox(width: 360, child: TextField(controller: _patientName, readOnly: widget.visit != null, decoration: const InputDecoration(labelText: 'Patient name', border: OutlineInputBorder()))),
-              SizedBox(width: 280, child: TextField(controller: _patientPhone, readOnly: widget.visit != null && widget.visit!.patientPhone.isNotEmpty, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number', border: OutlineInputBorder()))),
-            ]),
-            const SizedBox(height: 24),
-            Text('Medicines and dosage', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            if (_loadingSuggestions) const LinearProgressIndicator(),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Table(
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                columnWidths: const {
-                  0: FixedColumnWidth(360),
-                  1: FixedColumnWidth(100),
-                  2: FixedColumnWidth(100),
-                  3: FixedColumnWidth(100),
-                  4: FixedColumnWidth(120),
-                },
-                border: TableBorder(horizontalInside: BorderSide(color: AppColors.border)),
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              Text(
+                'Patient details',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 14,
+                runSpacing: 12,
                 children: [
-                  TableRow(decoration: const BoxDecoration(color: AppColors.background), children: [
-                    _prescriptionHeader('Medicine'),
-                    _prescriptionHeader('Morning'),
-                    _prescriptionHeader('Afternoon'),
-                    _prescriptionHeader('Evening'),
-                    _prescriptionHeader('Days'),
-                  ]),
-                  for (var index = 0; index < _medicineRows.length; index++)
-                    _medicineTableRow(_medicineRows[index], index),
+                  SizedBox(
+                    width: 360,
+                    child: TextField(
+                      controller: _patientName,
+                      readOnly: widget.visit != null,
+                      decoration: const InputDecoration(
+                        labelText: 'Patient name',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 280,
+                    child: TextField(
+                      controller: _patientPhone,
+                      readOnly:
+                          widget.visit != null &&
+                          widget.visit!.patientPhone.isNotEmpty,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Mobile number',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _medicineRows.add(_PrescriptionMedicineRowState())),
-                icon: const Icon(Icons.add),
-                label: const Text('Add another row'),
+              const SizedBox(height: 24),
+              Text(
+                'Medicines and dosage',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
-            ),
-            const SizedBox(height: 22),
-            TextField(controller: _notes, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Notes / advice', border: OutlineInputBorder(), alignLabelWithHint: true)),
-            const SizedBox(height: 22),
-            Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.save_outlined), label: const Text('Save prescription and generate PDF'))),
-          ]),
+              const SizedBox(height: 12),
+              if (_loadingSuggestions) const LinearProgressIndicator(),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Table(
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  columnWidths: const {
+                    0: FixedColumnWidth(360),
+                    1: FixedColumnWidth(100),
+                    2: FixedColumnWidth(100),
+                    3: FixedColumnWidth(100),
+                    4: FixedColumnWidth(120),
+                  },
+                  border: TableBorder(
+                    horizontalInside: BorderSide(color: AppColors.border),
+                  ),
+                  children: [
+                    TableRow(
+                      decoration: const BoxDecoration(
+                        color: AppColors.background,
+                      ),
+                      children: [
+                        _prescriptionHeader('Medicine'),
+                        _prescriptionHeader('Morning'),
+                        _prescriptionHeader('Afternoon'),
+                        _prescriptionHeader('Evening'),
+                        _prescriptionHeader('Days'),
+                      ],
+                    ),
+                    for (var index = 0; index < _medicineRows.length; index++)
+                      _medicineTableRow(_medicineRows[index], index),
+                  ],
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(
+                    () => _medicineRows.add(_PrescriptionMedicineRowState()),
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add another row'),
+                ),
+              ),
+              const SizedBox(height: 22),
+              TextField(
+                controller: _notes,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Notes / advice',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 22),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  onPressed: _submit,
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Save prescription and generate PDF'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _prescriptionHeader(String text) => Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.darkNavy)),
-      );
+    padding: const EdgeInsets.all(12),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontWeight: FontWeight.w700,
+        color: AppColors.darkNavy,
+      ),
+    ),
+  );
 
-  TableRow _medicineTableRow(_PrescriptionMedicineRowState row, int index) => TableRow(children: [
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: row.name,
-                textCapitalization: TextCapitalization.words,
-                onChanged: (_) => setState(() => row.showSuggestions = true),
-                decoration: InputDecoration(
-                  hintText: 'Medicine ${index + 1}',
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                  suffixIcon: const Icon(Icons.search, size: 18),
+  TableRow _medicineTableRow(_PrescriptionMedicineRowState row, int index) =>
+      TableRow(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: row.name,
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) => setState(() => row.showSuggestions = true),
+                  decoration: InputDecoration(
+                    hintText: 'Medicine ${index + 1}',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: const Icon(Icons.search, size: 18),
+                  ),
                 ),
+                if (row.showSuggestions && row.name.text.isNotEmpty)
+                  _medicineSuggestions(row),
+              ],
+            ),
+          ),
+          _doseCheckbox(
+            row.morning,
+            (value) => setState(() => row.morning = value),
+          ),
+          _doseCheckbox(
+            row.afternoon,
+            (value) => setState(() => row.afternoon = value),
+          ),
+          _doseCheckbox(
+            row.evening,
+            (value) => setState(() => row.evening = value),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: TextField(
+              controller: row.days,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(
+                hintText: 'Days',
+                border: OutlineInputBorder(),
+                isDense: true,
               ),
-              if (row.showSuggestions && row.name.text.isNotEmpty)
-                _medicineSuggestions(row),
-            ],
+            ),
           ),
-        ),
-        _doseCheckbox(row.morning, (value) => setState(() => row.morning = value)),
-        _doseCheckbox(row.afternoon, (value) => setState(() => row.afternoon = value)),
-        _doseCheckbox(row.evening, (value) => setState(() => row.evening = value)),
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: TextField(
-            controller: row.days,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            textAlign: TextAlign.center,
-            decoration: const InputDecoration(hintText: 'Days', border: OutlineInputBorder(), isDense: true),
-          ),
-        ),
-      ]);
+        ],
+      );
 
   Widget _medicineSuggestions(_PrescriptionMedicineRowState row) {
     final specialty = MedicineCatalog.specialtyKey(
@@ -5949,7 +6436,10 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
                     row.showSuggestions = false;
                   }),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
                     child: Text(name),
                   ),
                 );
@@ -5959,9 +6449,14 @@ class _PrescriptionComposerPageState extends State<_PrescriptionComposerPage> {
   }
 
   Widget _doseCheckbox(bool value, ValueChanged<bool> onChanged) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Center(child: Checkbox(value: value, onChanged: (next) => onChanged(next ?? false))),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Center(
+      child: Checkbox(
+        value: value,
+        onChanged: (next) => onChanged(next ?? false),
+      ),
+    ),
+  );
 }
 
 class _PrescriptionMedicineRowState {
@@ -5979,7 +6474,10 @@ class _PrescriptionMedicineRowState {
 }
 
 class _StaffPrescriptionPdfPage extends StatelessWidget {
-  const _StaffPrescriptionPdfPage({required this.record, required this.pdfBytes});
+  const _StaffPrescriptionPdfPage({
+    required this.record,
+    required this.pdfBytes,
+  });
   final Map<String, dynamic> record;
   final Uint8List pdfBytes;
 
@@ -6006,19 +6504,18 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
       }
       final prescriptionId = '${record['id'] ?? ''}'.trim();
       if (prescriptionId.isEmpty) {
-        throw StateError('This prescription has no saved record ID, so a private link cannot be created.');
+        throw StateError(
+          'This prescription has no saved record ID, so a private link cannot be created.',
+        );
       }
-      final appUrl = Uri.https(
-        'avishkar1.web.app',
-        '/',
-        {
-          'clinic': '${record['clinicId'] ?? ''}',
-          'prescription': prescriptionId,
-        },
-      ).toString();
+      final appUrl = Uri.https('avishkar1.web.app', '/', {
+        'clinic': '${record['clinicId'] ?? ''}',
+        'prescription': prescriptionId,
+      }).toString();
       final patientName = '${record['patientName'] ?? 'Patient'}'.trim();
       final clinicName = '${record['clinicName'] ?? 'the clinic'}'.trim();
-      final message = 'Hi $patientName, your prescription from $clinicName is ready.\n'
+      final message =
+          'Hi $patientName, your prescription from $clinicName is ready.\n'
           'Open your prescription here:\n$appUrl\n'
           'Create or sign in to your Avishkar patient account and enter the same mobile number you gave the clinic to view and download it.';
       whatsappUri = Uri.https('wa.me', '/$phone', {'text': message});
@@ -6036,19 +6533,27 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('A private link will open this prescription. The patient must create or sign in to a patient account and enter the same number given to the clinic before viewing it. No SMS code is used.'),
+              Text(
+                'A private link will open this prescription. The patient must create or sign in to a patient account and enter the same number given to the clinic before viewing it. No SMS code is used.',
+              ),
               const SizedBox(height: 8),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: patientOptedIn,
-                onChanged: (value) => setDialogState(() => patientOptedIn = value ?? false),
-                title: const Text('The patient agreed to receive clinic messages on WhatsApp.'),
+                onChanged: (value) =>
+                    setDialogState(() => patientOptedIn = value ?? false),
+                title: const Text(
+                  'The patient agreed to receive clinic messages on WhatsApp.',
+                ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
             Link(
               uri: patientOptedIn ? whatsappUri : null,
               target: LinkTarget.blank,
@@ -6068,7 +6573,10 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    showMessage(context, 'WhatsApp opened in a new tab with the patient portal link. Review the message and tap Send.');
+    showMessage(
+      context,
+      'WhatsApp opened in a new tab with the patient portal link. Review the message and tap Send.',
+    );
   }
 
   Future<void> _share(BuildContext context) async {
@@ -6094,11 +6602,15 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
       );
       if (context.mounted) {
         if (!shared) {
-          showMessage(context, 'PDF is ready. Use Print / Save PDF to save a copy.');
+          showMessage(
+            context,
+            'PDF is ready. Use Print / Save PDF to save a copy.',
+          );
         }
       }
     } catch (error) {
-      if (context.mounted) showMessage(context, 'Could not share the PDF: $error');
+      if (context.mounted)
+        showMessage(context, 'Could not share the PDF: $error');
     }
   }
 
@@ -6107,7 +6619,10 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
       if (kIsWeb) {
         final opened = browser_download.openPdf(pdfBytes);
         if (opened) {
-          showMessage(context, 'Prescription opened in a new tab. Use the PDF viewer’s print or save controls.');
+          showMessage(
+            context,
+            'Prescription opened in a new tab. Use the PDF viewer’s print or save controls.',
+          );
           return;
         }
         final downloaded = await browser_download.downloadPdf(
@@ -6129,7 +6644,8 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
         onLayout: (_) async => pdfBytes,
       );
     } catch (error) {
-      if (context.mounted) showMessage(context, 'Could not open PDF save/print: $error');
+      if (context.mounted)
+        showMessage(context, 'Could not open PDF save/print: $error');
     }
   }
 
@@ -6138,27 +6654,37 @@ class _StaffPrescriptionPdfPage extends StatelessWidget {
     appBar: AppBar(
       title: const Text('Prescription PDF'),
       actions: [
-        IconButton(tooltip: 'Share prescription link on WhatsApp', icon: const Icon(Icons.send_to_mobile_outlined), onPressed: () => _sendPdfToWhatsApp(context)),
-        IconButton(tooltip: 'Print or save PDF', icon: const Icon(Icons.print_outlined), onPressed: () => _printOrSave(context)),
-        IconButton(tooltip: kIsWeb ? 'Download PDF' : 'Share PDF', icon: const Icon(Icons.share_outlined), onPressed: () => _share(context)),
+        IconButton(
+          tooltip: 'Share prescription link on WhatsApp',
+          icon: const Icon(Icons.send_to_mobile_outlined),
+          onPressed: () => _sendPdfToWhatsApp(context),
+        ),
+        IconButton(
+          tooltip: 'Print or save PDF',
+          icon: const Icon(Icons.print_outlined),
+          onPressed: () => _printOrSave(context),
+        ),
+        IconButton(
+          tooltip: kIsWeb ? 'Download PDF' : 'Share PDF',
+          icon: const Icon(Icons.share_outlined),
+          onPressed: () => _share(context),
+        ),
       ],
     ),
     body: ColoredBox(
       color: Colors.white,
       child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
-        child: _PrescriptionDocumentPreview(record: record),
-      ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: _PrescriptionDocumentPreview(record: record),
+        ),
       ),
     ),
   );
 }
 
 class _PrescriptionDocumentPreview extends StatelessWidget {
-  const _PrescriptionDocumentPreview({
-    required this.record,
-  });
+  const _PrescriptionDocumentPreview({required this.record});
 
   final Map<String, dynamic> record;
 
@@ -6217,6 +6743,16 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
                         'Dr. ${record['doctorName'] ?? ''}',
                         style: const TextStyle(color: Colors.white),
                       ),
+                      if ('${record['doctorRegistrationNumber'] ?? ''}'
+                          .trim()
+                          .isNotEmpty)
+                        Text(
+                          'Medical registration no. ${record['doctorRegistrationNumber']}',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
                       if ('${record['clinicAddress'] ?? ''}'.trim().isNotEmpty)
                         Text(
                           '${record['clinicAddress']}',
@@ -6229,10 +6765,10 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
                 Text(
                   'PRESCRIPTION',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.2,
-                      ),
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Table(
@@ -6242,8 +6778,14 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
                     1: FlexColumnWidth(2.2),
                   },
                   children: [
-                    _fallbackDetailRow('Patient name', '${record['patientName'] ?? ''}'),
-                    _fallbackDetailRow('Mobile number', '${record['patientPhone'] ?? ''}'),
+                    _fallbackDetailRow(
+                      'Patient name',
+                      '${record['patientName'] ?? ''}',
+                    ),
+                    _fallbackDetailRow(
+                      'Mobile number',
+                      '${record['patientPhone'] ?? ''}',
+                    ),
                     _fallbackDetailRow('Visit date', dateText),
                   ],
                 ),
@@ -6263,10 +6805,13 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
                     defaultColumnWidth: const IntrinsicColumnWidth(),
                     border: TableBorder.all(color: Colors.grey.shade300),
                     children: [
-                      _fallbackMedicineRow(
-                        const ['Medicine', 'Morning', 'Afternoon', 'Evening', 'Days'],
-                        header: true,
-                      ),
+                      _fallbackMedicineRow(const [
+                        'Medicine',
+                        'Morning',
+                        'Afternoon',
+                        'Evening',
+                        'Days',
+                      ], header: true),
                       for (final medicine in medicines)
                         _fallbackMedicineRow([
                           medicine['name'] ?? '',
@@ -6293,13 +6838,37 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
                   Text('${record['notes']}'),
                 ],
                 const SizedBox(height: 36),
-                const Align(
+                Align(
                   alignment: Alignment.centerRight,
                   child: SizedBox(
                     width: 170,
                     child: Column(
                       children: [
+                        if (profilePhotoProvider(
+                              '${record['doctorSignatureUrl'] ?? ''}',
+                            )
+                            case final signature?)
+                          SizedBox(
+                            height: 52,
+                            child: Image(
+                              image: signature,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
                         Divider(color: Colors.black54),
+                        Text('Dr. ${record['doctorName'] ?? ''}'),
+                        if ('${record['doctorRegistrationNumber'] ?? ''}'
+                            .trim()
+                            .isNotEmpty)
+                          Text(
+                            'Reg. no. ${record['doctorRegistrationNumber']}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.bodyText,
+                            ),
+                          ),
                         Text("Doctor's signature"),
                       ],
                     ),
@@ -6308,9 +6877,9 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   'This is the prescription document preview. Use Download PDF or Print / Save PDF in the top bar for the generated PDF file.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.bodyText,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: AppColors.bodyText),
                 ),
               ],
             ),
@@ -6321,24 +6890,26 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
   }
 
   TableRow _fallbackDetailRow(String label, String value) => TableRow(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(9),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(9),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.primary,
+            fontWeight: FontWeight.bold,
           ),
-          Padding(padding: const EdgeInsets.all(9), child: Text(value)),
-        ],
-      );
+        ),
+      ),
+      Padding(padding: const EdgeInsets.all(9), child: Text(value)),
+    ],
+  );
 
   TableRow _fallbackMedicineRow(List<String> values, {bool header = false}) =>
       TableRow(
-        decoration: header ? const BoxDecoration(color: AppColors.background) : null,
+        decoration: header
+            ? const BoxDecoration(color: AppColors.background)
+            : null,
         children: [
           for (final value in values)
             Padding(
@@ -6353,6 +6924,136 @@ class _PrescriptionDocumentPreview extends StatelessWidget {
             ),
         ],
       );
+}
+
+class _OnlinePaymentRequestsPanel extends StatelessWidget {
+  const _OnlinePaymentRequestsPanel({required this.clinicId});
+
+  final String clinicId;
+
+  Future<void> _review(
+    BuildContext context,
+    String requestId, {
+    required bool approve,
+  }) async {
+    try {
+      if (approve) {
+        final token = await FirebaseBackend.instance
+            .approveOnlinePaymentRequest(
+              clinicId: clinicId,
+              requestId: requestId,
+            );
+        if (context.mounted)
+          showMessage(
+            context,
+            'Payment verified and token #$token added to the queue.',
+          );
+      } else {
+        await FirebaseBackend.instance.rejectOnlinePaymentRequest(
+          clinicId: clinicId,
+          requestId: requestId,
+        );
+        if (context.mounted) showMessage(context, 'Online request rejected.');
+      }
+    } catch (error) {
+      if (context.mounted)
+        showMessage(context, 'Could not review request: $error');
+    }
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => StreamBuilder<List<Map<String, dynamic>>>(
+    stream: FirebaseBackend.instance.watchClinicOnlinePaymentRequests(clinicId),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _StaffBanner(
+          text: 'Could not load online payment requests: ${snapshot.error}',
+        );
+      }
+      final requests = snapshot.data ?? const <Map<String, dynamic>>[];
+      if (requests.isEmpty) return const SizedBox.shrink();
+      return _PortalSurfaceCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Online consultation payment checks',
+              style: TextStyle(
+                color: AppColors.darkNavy,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Compare each reference with the clinic’s UPI/bank transaction record before approving.',
+              style: TextStyle(color: AppColors.bodyText, fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            for (final request in requests) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${request['patientName']} • ₹${request['amount']}',
+                      style: const TextStyle(
+                        color: AppColors.darkNavy,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Phone: ${request['patientPhone']}  |  UPI reference: ${request['paymentReference']}',
+                      style: const TextStyle(
+                        color: AppColors.bodyText,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () => _review(
+                            context,
+                            '${request['id']}',
+                            approve: true,
+                          ),
+                          icon: const Icon(Icons.verified_outlined),
+                          label: const Text('Verify payment & add to queue'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _review(
+                            context,
+                            '${request['id']}',
+                            approve: false,
+                          ),
+                          icon: const Icon(Icons.close_rounded),
+                          label: const Text('Reject'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class StaffVisitCard extends StatelessWidget {
@@ -6449,7 +7150,8 @@ class StaffVisitCard extends StatelessWidget {
     final nextWaiting = queueVisits
         .where((queuedVisit) => queuedVisit.status == VisitStatus.waiting)
         .firstOrNull;
-    final canCallThisVisit = !hasCurrentConsultation &&
+    final canCallThisVisit =
+        !hasCurrentConsultation &&
         nextWaiting?.id == visit.id &&
         visit.status == VisitStatus.waiting;
 
@@ -6521,6 +7223,24 @@ class StaffVisitCard extends StatelessWidget {
                           fontSize: 12.5,
                         ),
                       ),
+                      if (visit.consultationMode == 'online') ...[
+                        const SizedBox(height: 5),
+                        const _StatusPill(
+                          icon: Icons.phone_in_talk_outlined,
+                          label: 'Online consultation • payment verified',
+                          color: AppColors.success,
+                        ),
+                        if (visit.patientPhone.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            'Online patient contact: ${visit.patientPhone}',
+                            style: const TextStyle(
+                              color: AppColors.bodyText,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ],
@@ -6547,9 +7267,27 @@ class StaffVisitCard extends StatelessWidget {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (visit.consultationMode == 'online' &&
+                  visit.status == VisitStatus.called &&
+                  visit.patientPhone.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final uri = Uri(scheme: 'tel', path: visit.patientPhone);
+                    if (!await launchUrl(uri) && context.mounted) {
+                      showMessage(
+                        context,
+                        'Could not open the device calling app. Call ${visit.patientPhone} manually.',
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.call_outlined, size: 16),
+                  label: const Text('Call online patient'),
+                ),
               if (visit.status == VisitStatus.waiting)
                 OutlinedButton.icon(
-                  onPressed: canCallThisVisit ? () => store.callVisit(visit) : null,
+                  onPressed: canCallThisVisit
+                      ? () => store.callVisit(visit)
+                      : null,
                   icon: const Icon(Icons.campaign_outlined, size: 16),
                   label: const Text('Call patient'),
                 ),
@@ -6583,21 +7321,15 @@ class StaffVisitCard extends StatelessWidget {
                       color: AppColors.cancelled.withValues(alpha: 0.45),
                     ),
                   ),
-                  onPressed: () => _changeVisitStatus(
-                    context,
-                    store,
-                    VisitStatus.skipped,
-                  ),
+                  onPressed: () =>
+                      _changeVisitStatus(context, store, VisitStatus.skipped),
                   icon: const Icon(Icons.person_off_outlined, size: 16),
                   label: const Text('Cancel patient'),
                 ),
               if (visit.status == VisitStatus.skipped)
                 OutlinedButton.icon(
-                  onPressed: () => _changeVisitStatus(
-                    context,
-                    store,
-                    VisitStatus.waiting,
-                  ),
+                  onPressed: () =>
+                      _changeVisitStatus(context, store, VisitStatus.waiting),
                   icon: const Icon(Icons.undo, size: 16),
                   label: const Text('Rejoin queue'),
                 ),

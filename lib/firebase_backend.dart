@@ -234,6 +234,11 @@ class FirebaseBackend {
     'eveningEnd': data['eveningEnd'],
     'minimumEstimatedFee': data['minimumEstimatedFee'],
     'maximumEstimatedFee': data['maximumEstimatedFee'],
+    'registrationNumber': data['registrationNumber'],
+    'signatureImage': data['signatureImage'],
+    'offersOnlineConsultation': data['offersOnlineConsultation'],
+    'onlineConsultationFee': data['onlineConsultationFee'],
+    'paymentQr': data['paymentQr'],
     'updatedAt': FieldValue.serverTimestamp(),
   });
 
@@ -311,6 +316,10 @@ class FirebaseBackend {
     required String patientEmail,
     required String patientPhone,
     required bool registeredPatient,
+    String consultationMode = 'offline',
+    String paymentStatus = 'not_required',
+    String paymentReference = '',
+    String? onlineRequestId,
   }) async {
     final user = currentUser;
     if (user == null) throw StateError('Sign in is required to book a token.');
@@ -342,6 +351,10 @@ class FirebaseBackend {
         'patientPhone': patientPhone.trim(),
         'registeredPatient': registeredPatient,
         'status': 'waiting',
+        'consultationMode': consultationMode,
+        'paymentStatus': paymentStatus,
+        if (paymentReference.isNotEmpty) 'paymentReference': paymentReference,
+        if (onlineRequestId != null) 'onlineRequestId': onlineRequestId,
         'createdAt': now,
       };
       transaction.set(counter, {'sessionId': sessionId, 'nextToken': token});
@@ -350,6 +363,8 @@ class FirebaseBackend {
         'sessionId': sessionId,
         'clinicId': clinicId,
         'status': 'waiting',
+        'consultationMode': consultationMode,
+        'paymentStatus': paymentStatus,
         'createdAt': now,
       });
       transaction.set(
@@ -361,6 +376,7 @@ class FirebaseBackend {
           'visitId': visitId,
           'sessionId': sessionId,
           'token': token,
+          'patientUid': user.uid,
         });
         transaction.set(
           db
@@ -372,6 +388,180 @@ class FirebaseBackend {
         );
       }
       return token;
+    });
+  }
+
+  Future<Map<String, dynamic>> createOnlinePaymentRequest({
+    required String clinicId,
+    required String patientName,
+    required String patientEmail,
+    required String patientPhone,
+    required String paymentReference,
+    required String sessionId,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in to request an online consultation.');
+    final reference = paymentReference.trim();
+    if (reference.length < 6 || reference.length > 80) {
+      throw StateError('Enter the UPI transaction reference from your payment app.');
+    }
+    final clinicRef = db.collection('clinics').doc(clinicId);
+    final requestRef = clinicRef.collection('onlinePaymentRequests').doc();
+    return db.runTransaction<Map<String, dynamic>>((transaction) async {
+      final clinicSnapshot = await transaction.get(clinicRef);
+      final clinicData = clinicSnapshot.data();
+      if (!clinicSnapshot.exists ||
+          clinicData?['offersOnlineConsultation'] != true ||
+          (clinicData?['onlineConsultationFee'] as num? ?? 0) < 1 ||
+          '${clinicData?['paymentQr'] ?? ''}'.isEmpty) {
+        throw StateError('This clinic is not accepting online consultation requests.');
+      }
+      final request = <String, dynamic>{
+        'requestId': requestRef.id,
+        'clinicId': clinicId,
+        'sessionId': sessionId,
+        'clinicName': '${clinicData?['clinicName'] ?? ''}',
+        'doctorName': '${clinicData?['doctorName'] ?? ''}',
+        'patientUid': user.uid,
+        'patientName': patientName.trim(),
+        'patientEmail': patientEmail.trim().toLowerCase(),
+        'patientPhone': patientPhone.trim(),
+        'amount': (clinicData?['onlineConsultationFee'] as num).toInt(),
+        'paymentReference': reference,
+        'consultationMode': 'online',
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+      transaction.set(requestRef, request);
+      return {...request, 'createdAt': DateTime.now()};
+    });
+  }
+
+  Stream<List<Map<String, dynamic>>> watchClinicOnlinePaymentRequests(
+    String clinicId,
+  ) => db.collection('clinics').doc(clinicId)
+      .collection('onlinePaymentRequests').snapshots()
+      .map((snapshot) => snapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .where((request) => request['status'] == 'pending')
+          .toList()
+        ..sort((a, b) => '${a['createdAt']}'.compareTo('${b['createdAt']}')));
+
+  Stream<Map<String, dynamic>?> watchOnlinePaymentRequest({
+    required String clinicId,
+    required String requestId,
+  }) {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in is required.');
+    return db.collection('clinics').doc(clinicId)
+        .collection('onlinePaymentRequests').doc(requestId).snapshots()
+        .map((snapshot) => snapshot.exists
+            ? {'id': snapshot.id, ...snapshot.data()!}
+            : null);
+  }
+
+  Future<int> approveOnlinePaymentRequest({
+    required String clinicId,
+    required String requestId,
+  }) async {
+    final clinicRef = db.collection('clinics').doc(clinicId);
+    final requestRef = clinicRef.collection('onlinePaymentRequests').doc(requestId);
+    final tx = await requestRef.get();
+    final patientUid = tx.data()?['patientUid'] as String?;
+    if (!tx.exists || patientUid == null) {
+      throw StateError('This online booking request could not be found.');
+    }
+    final userVisitCollection = db.collection('users').doc(patientUid).collection('visits');
+    final activeCollection = clinicRef.collection('activePatients');
+    return db.runTransaction<int>((transaction) async {
+      final requestSnapshot = await transaction.get(requestRef);
+      if (!requestSnapshot.exists || requestSnapshot.data()?['status'] != 'pending') {
+        throw StateError('This request has already been handled.');
+      }
+      final request = requestSnapshot.data()!;
+      if (request['patientUid'] != patientUid) {
+        throw StateError('The patient request changed; refresh and try again.');
+      }
+      final sessionId = request['sessionId'] as String?;
+      if (sessionId == null || !RegExp(r'^\d{8}$').hasMatch(sessionId)) {
+        throw StateError('This request does not have a valid queue session.');
+      }
+      final counter = clinicRef.collection('queueCounters').doc(sessionId);
+      final active = activeCollection.doc('${sessionId}_$patientUid');
+      final counterSnapshot = await transaction.get(counter);
+      final activeSnapshot = await transaction.get(active);
+      if (activeSnapshot.exists) {
+        throw StateError('This patient already has an active token at this clinic.');
+      }
+      final token = ((counterSnapshot.data()?['nextToken'] as num?)?.toInt() ?? 0) + 1;
+      final visitId = '${sessionId}_$token';
+      final now = FieldValue.serverTimestamp();
+      final visitData = <String, dynamic>{
+        'clinicId': clinicId,
+        'sessionId': sessionId,
+        'visitId': visitId,
+        'token': token,
+        'patientUid': patientUid,
+        'patientName': '${request['patientName'] ?? ''}',
+        'patientEmail': '${request['patientEmail'] ?? ''}',
+        'patientPhone': '${request['patientPhone'] ?? ''}',
+        'registeredPatient': true,
+        'status': 'waiting',
+        'consultationMode': 'online',
+        'paymentStatus': 'verified',
+        'paymentReference': '${request['paymentReference'] ?? ''}',
+        'onlineRequestId': requestId,
+        'createdAt': now,
+      };
+      transaction.set(counter, {'sessionId': sessionId, 'nextToken': token});
+      transaction.set(clinicRef.collection('visits').doc(visitId), {
+        'token': token,
+        'sessionId': sessionId,
+        'clinicId': clinicId,
+        'status': 'waiting',
+        'consultationMode': 'online',
+        'paymentStatus': 'verified',
+        'createdAt': now,
+      });
+      transaction.set(clinicRef.collection('privateVisits').doc(visitId), visitData);
+      transaction.set(active, {
+        'visitId': visitId,
+        'sessionId': sessionId,
+        'token': token,
+        'patientUid': patientUid,
+      });
+      transaction.set(userVisitCollection.doc('${clinicId}_${sessionId}_$token'), visitData);
+      transaction.update(requestRef, {
+        'status': 'approved',
+        'token': token,
+        'sessionId': sessionId,
+        'visitId': visitId,
+        'approvedAt': now,
+      });
+      return token;
+    });
+  }
+
+  Future<void> rejectOnlinePaymentRequest({
+    required String clinicId,
+    required String requestId,
+  }) async {
+    final clinicRef = db.collection('clinics').doc(clinicId);
+    final requestRef = clinicRef.collection('onlinePaymentRequests').doc(requestId);
+    final snapshot = await requestRef.get();
+    final patientUid = snapshot.data()?['patientUid'] as String?;
+    if (!snapshot.exists || patientUid == null) {
+      throw StateError('This online booking request could not be found.');
+    }
+    await db.runTransaction((transaction) async {
+      final current = await transaction.get(requestRef);
+      if (!current.exists || current.data()?['status'] != 'pending') {
+        throw StateError('This request has already been handled.');
+      }
+      transaction.update(requestRef, {
+        'status': 'rejected',
+        'reviewedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -566,6 +756,8 @@ class FirebaseBackend {
       'clinicAddress': '${clinicData?['address'] ?? ''}',
       'doctorUid': user.uid,
       'doctorName': '${clinicData?['doctorName'] ?? user.displayName ?? ''}',
+      'doctorRegistrationNumber': '${clinicData?['registrationNumber'] ?? ''}',
+      'doctorSignatureUrl': '${clinicData?['signatureImage'] ?? ''}',
       'patientName': patientName.trim(),
       'patientPhone': patientPhone.trim(),
       'patientPhoneE164': normalizeIndianPhone(patientPhone),
