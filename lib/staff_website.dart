@@ -313,34 +313,19 @@ class _ClinicBrandMark extends StatelessWidget {
   final bool darkBackground;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppColors.secondary, AppColors.lightIndigo],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(11),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.25),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: const Icon(
-          Icons.health_and_safety_rounded,
-          color: AppColors.white,
-          size: 20,
-        ),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(10),
+    child: Image.asset(
+      'assets/images/swasthnik_logo.png',
+      width: 190,
+      height: 92,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) => const Icon(
+        Icons.health_and_safety_rounded,
+        color: AppColors.white,
+        size: 30,
       ),
-    ],
+    ),
   );
 }
 
@@ -542,8 +527,8 @@ class WebsiteEntry extends StatelessWidget {
                   final brand = _ClinicBrandPanel(
                     compact: compact,
                     icon: Icons.health_and_safety_rounded,
-                    title: 'Smart Clinic',
-                    subtitle: 'Your Health,\nOur Priority',
+                    title: 'SWASTHNIK',
+                    subtitle: 'Smarter Clinics.\nBetter Care.',
                     showStethoscope: true,
                   );
                   final chooser = _PortalSurfaceCard(
@@ -672,7 +657,7 @@ class WebsiteAccountOptionsPage extends StatelessWidget {
                   final brand = _ClinicBrandPanel(
                     compact: compact,
                     icon: _roleIcon,
-                    title: 'Smart Clinic',
+                    title: 'SWASTHNIK',
                     subtitle: _roleDescription,
                     role: role,
                   );
@@ -816,6 +801,17 @@ class _ClinicBrandPanel extends StatelessWidget {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       ),
+      image: showStethoscope
+          ? DecorationImage(
+              image: const AssetImage('assets/images/clinic_background.png'),
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+              colorFilter: ColorFilter.mode(
+                const Color(0x224856C9),
+                BlendMode.srcATop,
+              ),
+            )
+          : null,
       borderRadius: BorderRadius.circular(26),
       boxShadow: [
         BoxShadow(
@@ -846,39 +842,72 @@ class _ClinicBrandPanel extends StatelessWidget {
             color: Colors.white.withValues(alpha: .06),
           ),
         ),
-        Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: role == null
+        Transform.translate(
+          offset: role == null
+              ? Offset(0, compact ? -12 : -22)
+              : Offset.zero,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: role == null
               ? [
-                  Text(
-                    'Smart Clinic',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: compact ? 27 : 38,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -.6,
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 16 : 28,
+                      vertical: compact ? 20 : 26,
                     ),
-                  ),
-                  SizedBox(height: compact ? 12 : 18),
-                  Text(
-                    'Your Health, Our Priority',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
+                    decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: .94),
-                      fontSize: compact ? 16 : 21,
-                      height: 1.4,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: AppColors.secondary.withValues(alpha: .24),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF172554).withValues(alpha: .16),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
                     ),
-                  ),
-                  SizedBox(height: compact ? 18 : 28),
-                  Text(
-                    'Health  •  Care  •  Trust',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: .86),
-                      fontSize: compact ? 13 : 15,
-                      letterSpacing: .8,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'SWASTHNIK',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: const Color(0xFF172554),
+                            fontSize: compact ? 29 : 40,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: compact ? 1.2 : 2.0,
+                            height: 1.05,
+                          ),
+                        ),
+                        SizedBox(height: compact ? 12 : 16),
+                        Container(
+                          width: compact ? 42 : 54,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.secondary,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                        SizedBox(height: compact ? 12 : 16),
+                        Text(
+                          'Smarter Clinics. Better Care.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: const Color(0xFF293A9B),
+                            fontSize: compact ? 15 : 19,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: .2,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ]
@@ -921,43 +950,8 @@ class _ClinicBrandPanel extends StatelessWidget {
                       height: 1.45,
                     ),
                   ),
-                  SizedBox(height: compact ? 10 : 28),
-                  Icon(
-                    Icons.monitor_heart_outlined,
-                    size: compact ? 34 : 52,
-                    color: Colors.white.withValues(alpha: .75),
-                  ),
-                  if (showStethoscope) ...[
-                    SizedBox(height: compact ? 8 : 12),
-                    SizedBox(
-                      width: compact ? 110 : 160,
-                      height: compact ? 48 : 66,
-                      child: CustomPaint(
-                        painter: _StethoscopePainter(
-                          color: Colors.white.withValues(alpha: .88),
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (!compact) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      width: 170,
-                      height: 1,
-                      color: Colors.white.withValues(alpha: .35),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Care starts with you',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .8),
-                        fontSize: 13,
-                        letterSpacing: .7,
-                      ),
-                    ),
-                  ],
                 ],
+          ),
         ),
       ],
     ),

@@ -71,6 +71,8 @@ flutter:
   assets:
     - assets/data/medicine_catalog.json
     - assets/data/clinic_medicines_200_plus.json
+    - assets/images/swasthnik_logo.png
+    - assets/images/clinic_background.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

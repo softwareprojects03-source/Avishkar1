@@ -95,25 +95,9 @@ class PatientWelcome extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: compact ? 70 : 92,
-                          height: compact ? 70 : 92,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .16),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: .35),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.person_rounded,
-                            color: Colors.white,
-                            size: 54,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 8),
                         Text(
-                          'Smart Clinic',
+                          'SWASTHNIK',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: compact ? 24 : 32,
@@ -128,12 +112,6 @@ class PatientWelcome extends StatelessWidget {
                             color: Colors.white,
                             fontSize: 16,
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        Icon(
-                          Icons.monitor_heart_outlined,
-                          color: Colors.white.withValues(alpha: .8),
-                          size: 42,
                         ),
                       ],
                     ),
@@ -1117,12 +1095,14 @@ class _PatientWebsiteSidebar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(20, 22, 20, 18),
-            child: Row(
-              children: [
-                Icon(Icons.health_and_safety_rounded, color: Colors.white, size: 26),
-                SizedBox(width: 10),
-              ],
+            padding: EdgeInsets.fromLTRB(16, 18, 16, 16),
+            child: Center(
+              child: Image(
+                image: AssetImage('assets/images/swasthnik_logo.png'),
+                width: 190,
+                height: 92,
+                fit: BoxFit.contain,
+              ),
             ),
           ),
           Divider(color: Colors.white.withValues(alpha: 0.18), height: 1),
