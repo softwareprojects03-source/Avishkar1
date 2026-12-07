@@ -84,7 +84,7 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid &&
         request.resource.data.uid == uid &&
-        request.resource.data.accountType in ['patient', 'staff_pending'];
+        request.resource.data.accountType in ['patient', 'staff_pending', 'diagnostic_center'];
       allow update: if signedIn() && request.auth.uid == uid &&
         request.resource.data.uid == resource.data.uid &&
         (request.resource.data.accountType == resource.data.accountType ||
@@ -290,6 +290,50 @@ service cloud.firestore {
         request.resource.data.ownerUid == request.auth.uid &&
         get(clinicPath(request.resource.data.clinicId)).data.ownerUid == request.auth.uid;
       allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+
+
+    // Diagnostic-center directory and patient test requests.
+    match /diagnosticCenters/{centerUid} {
+      allow read: if signedIn() && resource.data.active == true;
+      allow create: if signedIn() && request.auth.uid == centerUid &&
+        request.resource.data.ownerUid == centerUid &&
+        getAfter(/databases/$(database)/documents/users/$(centerUid)).data.accountType == 'diagnostic_center';
+      allow update: if signedIn() && request.auth.uid == centerUid &&
+        resource.data.ownerUid == centerUid &&
+        request.resource.data.ownerUid == centerUid;
+      allow delete: if signedIn() && request.auth.uid == centerUid;
+    }
+
+    match /diagnosticRequests/{requestId} {
+      allow create: if signedIn() &&
+        request.resource.data.patientUid == request.auth.uid &&
+        request.resource.data.centerUid is string &&
+        exists(/databases/$(database)/documents/diagnosticCenters/$(request.resource.data.centerUid)) &&
+        request.resource.data.status == 'Pending' &&
+        request.resource.data.keys().hasOnly(['patientUid','patientName','patientEmail','centerUid','centerName','testName','prescriptionNotes','prescriptionUrl','homeCollection','status','createdAt']);
+      allow read: if signedIn() &&
+        (resource.data.patientUid == request.auth.uid || resource.data.centerUid == request.auth.uid);
+      allow update: if signedIn() && resource.data.centerUid == request.auth.uid &&
+        request.resource.data.patientUid == resource.data.patientUid &&
+        request.resource.data.centerUid == resource.data.centerUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','collectionSlot','updatedAt']) &&
+        request.resource.data.status in ['Accepted','Rejected','Collection Scheduled','Sample Collected','Report Ready'];
+      allow delete: if false;
+    }
+
+    match /diagnosticResults/{resultId} {
+      allow create: if signedIn() &&
+        request.resource.data.centerUid == request.auth.uid &&
+        request.resource.data.patientUid is string &&
+        exists(/databases/$(database)/documents/diagnosticRequests/$(resultId)) &&
+        get(/databases/$(database)/documents/diagnosticRequests/$(resultId)).data.centerUid == request.auth.uid &&
+        get(/databases/$(database)/documents/diagnosticRequests/$(resultId)).data.patientUid == request.resource.data.patientUid &&
+        request.resource.data.keys().hasOnly(['requestId','patientUid','centerUid','centerName','testName','resultText','createdAt']);
+      allow read: if signedIn() &&
+        (resource.data.patientUid == request.auth.uid || resource.data.centerUid == request.auth.uid);
+      allow update, delete: if false;
     }
 
     match /cloudinaryUploadLimits/{uid_day} {

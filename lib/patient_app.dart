@@ -10,6 +10,7 @@ import 'pdf_download.dart' as browser_download;
 import 'prescription_pdf.dart';
 import 'shared.dart';
 import 'staff_website.dart' show WebsiteEntry;
+import 'diagnostic_center.dart';
 
 const Color _primary = Color(0xFF293A9B);
 const Color _secondary = Color(0xFF4856C9);
@@ -771,7 +772,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
   @override
   void initState() {
     super.initState();
-    index = widget.initialIndex.clamp(0, 3).toInt();
+    index = widget.initialIndex.clamp(0, 5).toInt();
     DemoStore.instance.addListener(_showTurnCallAlert);
   }
 
@@ -846,6 +847,8 @@ class _PatientDashboardState extends State<PatientDashboard> {
           const PatientDoctorSearchPage(),
           const PatientTokenPage(),
           PatientAccountPage(onLogout: kIsWeb ? _logoutFromWebsite : null),
+          const PatientDiagnosticCentersPage(),
+          const PatientDiagnosticResultsPage(),
         ];
 
         if (kIsWeb) {
@@ -874,6 +877,8 @@ class _PatientDashboardState extends State<PatientDashboard> {
                 'Find Doctors',
                 'My Tokens',
                 'My profile',
+                'Diagnostic Centers',
+                'Diagnostic Results',
               ][index],
             ),
             actions: [
@@ -920,6 +925,8 @@ class _PatientDashboardState extends State<PatientDashboard> {
                 selectedIcon: Icon(Icons.person_rounded),
                 label: 'Profile',
               ),
+              NavigationDestination(icon: Icon(Icons.biotech_outlined), label: 'Centers'),
+              NavigationDestination(icon: Icon(Icons.description_outlined), label: 'Results'),
             ],
           ),
         );
@@ -945,12 +952,14 @@ class _PatientWebsiteShell extends StatelessWidget {
   final VoidCallback onRefresh;
   final Widget child;
 
-  static const _titles = ['Dashboard', 'Find Doctors', 'My Tokens', 'Profile'];
+  static const _titles = ['Dashboard', 'Find Doctors', 'My Tokens', 'Profile', 'Diagnostic Centers', 'Diagnostic Results'];
   static const _icons = [
     Icons.dashboard_outlined,
     Icons.search_rounded,
     Icons.confirmation_number_outlined,
     Icons.person_outline_rounded,
+    Icons.biotech_outlined,
+    Icons.description_outlined,
   ];
 
   @override

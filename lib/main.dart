@@ -7,6 +7,7 @@ import 'firebase_backend.dart';
 import 'shared.dart';
 import 'patient_app.dart';
 import 'staff_website.dart';
+import 'diagnostic_center.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -137,6 +138,8 @@ class _FirebaseSessionGateState extends State<_FirebaseSessionGate> {
           store.patientPhone = '${profile['phone'] ?? ''}';
           store.startPatientVisitSync();
           return const PatientDashboard();
+        case 'diagnostic_center':
+          return const DiagnosticCenterDashboard();
         case 'doctor':
         case 'receptionist':
           final role = profile['accountType'] == 'doctor'

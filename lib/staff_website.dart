@@ -18,6 +18,7 @@ import 'patient_app.dart';
 import 'pdf_download.dart' as browser_download;
 import 'prescription_pdf.dart';
 import 'shared.dart';
+import 'diagnostic_center.dart';
 
 class AppColors {
   static const Color primary = Color(0xFF293A9B);
@@ -577,6 +578,12 @@ class WebsiteEntry extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         _AccountTypeButton(
+                          icon: Icons.biotech_rounded,
+                          title: 'Diagnostic Center',
+                          onTap: () => _openOptions(context, 'Diagnostic Center'),
+                        ),
+                        const SizedBox(height: 14),
+                        _AccountTypeButton(
                           icon: Icons.person_rounded,
                           title: 'Patient',
                           onTap: () => _openOptions(context, 'Patient'),
@@ -627,24 +634,28 @@ class WebsiteAccountOptionsPage extends StatelessWidget {
   Widget _loginPage() => switch (role) {
     'Doctor' => const StaffLoginPage(initialRole: 'Doctor'),
     'Receptionist' => const StaffLoginPage(initialRole: 'Receptionist'),
+    'Diagnostic Center' => const DiagnosticCenterAccessPage(),
     _ => const PatientLoginPage(),
   };
 
   Widget _createPage() => switch (role) {
     'Doctor' => const DoctorCreateAccountPage(),
     'Receptionist' => const ReceptionistCreateAccountPage(),
+    'Diagnostic Center' => const DiagnosticCenterAccessPage(),
     _ => const PatientSignupPage(),
   };
 
   IconData get _roleIcon => switch (role) {
     'Doctor' => Icons.medical_services_rounded,
     'Receptionist' => Icons.support_agent_rounded,
+    'Diagnostic Center' => Icons.biotech_rounded,
     _ => Icons.person_rounded,
   };
 
   String get _roleDescription => switch (role) {
     'Doctor' => 'Manage your clinic and care for your patients.',
     'Receptionist' => 'Manage appointments and support your clinic team.',
+    'Diagnostic Center' => 'Manage diagnostic test requests and reports.',
     _ => 'Find doctors, book tokens and follow your visit.',
   };
 

@@ -57,7 +57,7 @@ class FirebaseBackend {
         'phone': phone.trim(),
         // Doctor/receptionist privileges come from clinic ownership/membership,
         // never from a role string supplied by the client.
-        'accountType': role == 'Patient' ? 'patient' : 'staff_pending',
+        'accountType': role == 'Patient' ? 'patient' : (role == 'Diagnostic Center' ? 'diagnostic_center' : 'staff_pending'),
         'createdAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {
