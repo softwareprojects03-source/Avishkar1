@@ -91,7 +91,10 @@ service cloud.firestore {
           (request.resource.data.accountType == 'receptionist' &&
            existsAfter(/databases/$(database)/documents/clinics/$(request.resource.data.clinicId)/staff/$(uid))) ||
           (request.resource.data.accountType == 'doctor' &&
-           get(/databases/$(database)/documents/clinics/$(request.resource.data.clinicId)).data.ownerUid == uid));
+           get(/databases/$(database)/documents/clinics/$(request.resource.data.clinicId)).data.ownerUid == uid) ||
+          (request.resource.data.accountType == 'diagnostic_center' &&
+           existsAfter(/databases/$(database)/documents/diagnosticCenters/$(uid)) &&
+           getAfter(/databases/$(database)/documents/diagnosticCenters/$(uid)).data.ownerUid == uid));
       allow delete: if signedIn() && request.auth.uid == uid &&
         resource.data.accountType == 'staff_pending';
     }
