@@ -145,25 +145,341 @@ class _DiagnosticCenterAccessPageState extends State<DiagnosticCenterAccessPage>
   Widget _field(TextEditingController c,String label,{bool secret=false,TextInputType? type}) => Padding(padding:const EdgeInsets.only(bottom:12),child:TextField(controller:c, obscureText:secret, keyboardType:type, decoration:InputDecoration(labelText:label,border:const OutlineInputBorder())));
 }
 
-class DiagnosticCenterDashboard extends StatelessWidget {
+class DiagnosticCenterDashboard extends StatefulWidget {
   const DiagnosticCenterDashboard({super.key});
+
+  @override
+  State<DiagnosticCenterDashboard> createState() => _DiagnosticCenterDashboardState();
+}
+
+class _DiagnosticCenterDashboardState extends State<DiagnosticCenterDashboard> {
+  int _selectedPage = 0;
+  static const Color _navy = Color(0xFF293A9B);
+  static const Color _purple = Color(0xFF6255B7);
+  static const Color _pale = Color(0xFFF4F6FF);
+
+  final List<_DiagnosticNavItem> _items = const [
+    _DiagnosticNavItem('Dashboard', Icons.dashboard_rounded),
+    _DiagnosticNavItem('Incoming Requests', Icons.assignment_rounded),
+    _DiagnosticNavItem('Home Collection', Icons.home_work_rounded),
+    _DiagnosticNavItem('Reports', Icons.description_rounded),
+    _DiagnosticNavItem('Center Profile', Icons.business_rounded),
+  ];
+
+  Future<void> _logout() async {
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const DiagnosticCenterAccessPage()),
+      (_) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return const Scaffold(body: Center(child: Text('Please sign in again.')));
+    if (uid == null) {
+      return const Scaffold(body: Center(child: Text('Please sign in again.')));
+    }
+
     final db = FirebaseFirestore.instance;
-    return Scaffold(appBar:AppBar(title:const Text('Diagnostic Center Dashboard'),actions:[IconButton(onPressed:()async{await FirebaseAuth.instance.signOut(); if(context.mounted) Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>const DiagnosticCenterAccessPage()),(_)=>false);},icon:const Icon(Icons.logout))]),
-      body:StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:db.collection('diagnosticRequests').where('centerUid',isEqualTo:uid).snapshots(),builder:(context,snapshot){
-        if(snapshot.hasError)return Center(child:Text('Could not load requests: ${snapshot.error}'));
-        if(!snapshot.hasData)return const Center(child:CircularProgressIndicator());
-        final docs=snapshot.data!.docs..sort((a,b)=>((b.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch??0).compareTo((a.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch??0));
-        return ListView(padding:const EdgeInsets.all(16),children:[
-          Text('Incoming requests: ${docs.length}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-          for(final doc in docs) _CenterRequestCard(doc:doc),
-        ]);
-      }),
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: db.collection('diagnosticCenters').doc(uid).snapshots(),
+      builder: (context, centerSnapshot) {
+        final center = centerSnapshot.data?.data() ?? <String, dynamic>{};
+        final centerName = '${center['centerName'] ?? 'Diagnostic Center'}';
+        final photoUrl = '${center['photoUrl'] ?? ''}';
+
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('diagnosticRequests')
+              .where('centerUid', isEqualTo: uid).snapshots(),
+          builder: (context, requestSnapshot) {
+            if (requestSnapshot.hasError) {
+              return Scaffold(
+                body: Center(child: Text('Could not load requests: ${requestSnapshot.error}')),
+              );
+            }
+            final docs = requestSnapshot.data?.docs.toList() ?? [];
+            docs.sort((a, b) =>
+                ((b.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0)
+                    .compareTo((a.data()['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ?? 0));
+
+            final pending = docs.where((d) => (d.data()['status'] ?? 'Pending') == 'Pending').length;
+            final scheduled = docs.where((d) => d.data()['status'] == 'Collection Scheduled').length;
+            final ready = docs.where((d) => d.data()['status'] == 'Report Ready').length;
+
+            return LayoutBuilder(builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 760;
+              final content = _buildMainContent(
+                centerName: centerName,
+                docs: docs,
+                pending: pending,
+                scheduled: scheduled,
+                ready: ready,
+                center: center,
+                centerSnapshot: centerSnapshot,
+                requestLoading: !requestSnapshot.hasData,
+              );
+
+              if (wide) {
+                return Scaffold(
+                  backgroundColor: _pale,
+                  body: Row(children: [
+                    _buildSidebar(centerName, photoUrl, wide: true),
+                    Expanded(child: Column(children: [
+                      _buildTopBar(centerName),
+                      Expanded(child: content),
+                    ])),
+                  ]),
+                );
+              }
+
+              return Scaffold(
+                backgroundColor: _pale,
+                drawer: Drawer(child: _buildSidebar(centerName, photoUrl, wide: false)),
+                appBar: AppBar(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF172554),
+                  elevation: 0,
+                  title: Text(_items[_selectedPage].title),
+                  actions: [IconButton(onPressed: _logout, icon: const Icon(Icons.logout))],
+                ),
+                body: content,
+              );
+            });
+          },
+        );
+      },
     );
   }
+
+  Widget _buildSidebar(String centerName, String photoUrl, {required bool wide}) {
+    return Container(
+      width: wide ? 248 : double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_navy, _purple, Color(0xFF393B82)],
+        ),
+      ),
+      child: SafeArea(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SizedBox(height: 25),
+          Center(
+            child: Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: photoUrl.startsWith('http')
+                  ? Image.network(photoUrl, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.biotech, size: 42, color: _navy))
+                  : const Icon(Icons.biotech, size: 42, color: _navy),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Text(centerName, textAlign: TextAlign.center,
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(height: 34),
+          for (var i = 0; i < _items.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Material(
+                color: _selectedPage == i ? const Color(0xFF7886E8).withOpacity(.62) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(_items[i].icon, color: Colors.white, size: 21),
+                  title: Text(_items[i].title,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 14)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  onTap: () => setState(() => _selectedPage = i),
+                ),
+              ),
+            ),
+          const Spacer(),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Colors.white70),
+            title: const Text('Logout', style: TextStyle(color: Colors.white70)),
+            onTap: _logout,
+          ),
+          const SizedBox(height: 12),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(String centerName) {
+    return Container(
+      height: 76,
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      color: Colors.white,
+      child: Row(children: [
+        Text(_items[_selectedPage].title,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Color(0xFF26345F))),
+        const Spacer(),
+        const Icon(Icons.verified_user_outlined, color: Color(0xFF64748B), size: 20),
+        const SizedBox(width: 10),
+        Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(centerName, style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF26345F))),
+          const Text('Diagnostic Center', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+        ]),
+        const SizedBox(width: 14),
+        IconButton(onPressed: _logout, tooltip: 'Logout', icon: const Icon(Icons.logout, color: Color(0xFF64748B))),
+      ]),
+    );
+  }
+
+  Widget _buildMainContent({
+    required String centerName,
+    required List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+    required int pending,
+    required int scheduled,
+    required int ready,
+    required Map<String, dynamic> center,
+    required AsyncSnapshot<DocumentSnapshot<Map<String, dynamic>>> centerSnapshot,
+    required bool requestLoading,
+  }) {
+    final visibleDocs = switch (_selectedPage) {
+      2 => docs.where((d) => d.data()['homeCollection'] == true).toList(),
+      3 => docs.where((d) => d.data()['status'] == 'Report Ready').toList(),
+      1 => docs,
+      _ => <QueryDocumentSnapshot<Map<String, dynamic>>>[],
+    };
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (_selectedPage == 0) ...[
+              Text('Hello, $centerName', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: Color(0xFF172554))),
+              const SizedBox(height: 5),
+              const Text('Manage your diagnostic services from one place.', style: TextStyle(color: Color(0xFF64748B))),
+              const SizedBox(height: 22),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(25),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [_navy, _purple]),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.biotech_rounded, color: Colors.white, size: 42),
+                  const SizedBox(width: 18),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Your diagnostic center, at a glance', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 7),
+                    const Text('Review patient requests, coordinate sample collection and publish test results.', style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 14),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: _navy, backgroundColor: Colors.white, side: BorderSide.none),
+                      onPressed: () => setState(() => _selectedPage = 1),
+                      icon: const Icon(Icons.assignment_outlined),
+                      label: const Text('View incoming requests'),
+                    ),
+                  ])),
+                ]),
+              ),
+              const SizedBox(height: 24),
+              const Text('Overview', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF172554))),
+              const SizedBox(height: 12),
+              LayoutBuilder(builder: (context, box) {
+                final columns = box.maxWidth > 760 ? 4 : (box.maxWidth > 450 ? 2 : 1);
+                return GridView.count(
+                  crossAxisCount: columns,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 14,
+                  childAspectRatio: columns == 1 ? 3.4 : 1.8,
+                  children: [
+                    _summaryCard('Total requests', '${docs.length}', Icons.people_alt_outlined, const Color(0xFF293A9B)),
+                    _summaryCard('Pending', '$pending', Icons.pending_actions, const Color(0xFFF59E0B)),
+                    _summaryCard('Home collections', '$scheduled', Icons.home_work_outlined, const Color(0xFF0891B2)),
+                    _summaryCard('Reports ready', '$ready', Icons.task_alt, const Color(0xFF16A34A)),
+                  ],
+                );
+              }),
+              const SizedBox(height: 24),
+              Row(children: [
+                const Expanded(child: Text('Recent requests', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF172554)))),
+                TextButton(onPressed: () => setState(() => _selectedPage = 1), child: const Text('View all')),
+              ]),
+              if (requestLoading) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+              else if (docs.isEmpty) _emptyState('No patient requests yet.'),
+              for (final doc in docs.take(4)) _CenterRequestCard(doc: doc),
+            ] else if (_selectedPage == 4) ...[
+              const Text('Center profile', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: Color(0xFF172554))),
+              const SizedBox(height: 16),
+              Card(color: Colors.white, child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if ('${center['photoUrl'] ?? ''}'.startsWith('http')) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network('${center['photoUrl']}', height: 150, width: 220, fit: BoxFit.cover)),
+                Text(centerName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                Text('Address: ${center['address'] ?? 'Not provided'}'),
+                Text('Contact: ${center['phone'] ?? 'Not provided'}'),
+                Text('Email: ${center['email'] ?? 'Not provided'}'),
+                Text('Operating hours: ${center['hours'] ?? 'Not provided'}'),
+                Text('Available tests: ${((center['tests'] as List?) ?? []).join(', ')}'),
+                if ('${center['prices'] ?? ''}'.isNotEmpty) Text('Test prices: ${center['prices']}'),
+                if (centerSnapshot.hasError) Text('Could not load profile: ${centerSnapshot.error}', style: const TextStyle(color: Colors.red)),
+              ]))),
+            ] else ...[
+              Text(_items[_selectedPage].title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: Color(0xFF172554))),
+              const SizedBox(height: 6),
+              Text(_selectedPage == 2 ? 'Requests that include home sample collection.' : _selectedPage == 3 ? 'Published diagnostic results.' : 'Review and update patient test requests.', style: const TextStyle(color: Color(0xFF64748B))),
+              const SizedBox(height: 16),
+              if (requestLoading) const Center(child: CircularProgressIndicator())
+              else if (visibleDocs.isEmpty) _emptyState('Nothing to show here yet.'),
+              for (final doc in visibleDocs) _CenterRequestCard(doc: doc),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryCard(String title, String value, IconData icon, Color color) {
+    return Card(
+      color: Colors.white,
+      elevation: 0.5,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          Container(width: 44, height: 44, decoration: BoxDecoration(color: color.withOpacity(.11), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: color)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF172554))),
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+          ])),
+        ]),
+      ),
+    );
+  }
+
+  Widget _emptyState(String message) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(26),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+    child: Column(children: [const Icon(Icons.inbox_outlined, size: 36, color: Color(0xFF94A3B8)), const SizedBox(height: 8), Text(message, style: const TextStyle(color: Color(0xFF64748B)))]),
+  );
+}
+
+class _DiagnosticNavItem {
+  const _DiagnosticNavItem(this.title, this.icon);
+  final String title;
+  final IconData icon;
 }
 
 class _CenterRequestCard extends StatelessWidget {
